@@ -15,6 +15,7 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { buildRoundedSuite204Furniture } from './suiteFurniture';
 import { buildLuxuryRooftopLounge, RooftopResult } from './rooftopLounge';
+import { createRealisticStandingPerson } from './humans';
 import { SoundEngine } from './audio';
 
 export const FLOOR_HEIGHT = 5.0;
@@ -75,8 +76,8 @@ export class HotelBuilder {
   private frontDoorWasOpen = false;
 
   // Animated lobby concierge & rooftop pool
-  private conciergeHead!: THREE.Mesh;
-  private conciergeArmR!: THREE.Mesh;
+  private conciergeHead!: THREE.Object3D;
+  private conciergeArmR!: THREE.Object3D;
   private rooftop!: RooftopResult;
   private marqueeGlowMats: THREE.MeshStandardMaterial[] = [];
 
@@ -415,45 +416,25 @@ export class HotelBuilder {
     bell.position.set(1.4, 1.29, -10.65);
     this.group.add(bell);
 
-    // === FRIENDLY CONCIERGE NPC ===
-    const conciergeGroup = new THREE.Group();
-    conciergeGroup.position.set(0, 0, -12.35);
-    const suitMat = new THREE.MeshStandardMaterial({ color: '#1b2336', roughness: 0.75 });
-    const shirtMat = new THREE.MeshStandardMaterial({ color: '#f5f5f5', roughness: 0.6 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: '#e6b894', roughness: 0.6 });
-
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.78, 0.3), suitMat);
-    torso.position.y = 1.18;
-    conciergeGroup.add(torso);
-
-    const vest = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.56, 0.32), shirtMat);
-    vest.position.y = 1.2;
-    conciergeGroup.add(vest);
-
-    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.34), velvet);
-    tie.position.y = 1.18;
-    conciergeGroup.add(tie);
-
-    this.conciergeHead = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 16), skinMat);
-    this.conciergeHead.position.y = 1.78;
-    conciergeGroup.add(this.conciergeHead);
-
-    const hair = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
-      new THREE.MeshStandardMaterial({ color: '#2b2019', roughness: 0.8 })
-    );
-    hair.position.y = 1.82;
-    conciergeGroup.add(hair);
-
-    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.16), suitMat);
-    armL.position.set(-0.37, 1.12, 0.05);
-    conciergeGroup.add(armL);
-
-    this.conciergeArmR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.16), suitMat);
-    this.conciergeArmR.position.set(0.37, 1.18, 0.1);
-    conciergeGroup.add(this.conciergeArmR);
-
-    this.group.add(conciergeGroup);
+    // === FRIENDLY REALISTIC CONCIERGE NPC (Arthur) ===
+    const concierge = createRealisticStandingPerson({
+      gender: 'male',
+      skinHex: '#e6b894',
+      hairHex: '#2b2019',
+      eyeHex: '#43586b',
+      hairStyle: 'short-part',
+      topHex: '#1b2336',
+      bottomHex: '#181e2c',
+      accentHex: '#8a2232',
+      isTuxedo: true,
+      hasStubble: false,
+      heightScale: 1.04,
+      highDetail: true,
+    });
+    concierge.group.position.set(0, 0, -12.35);
+    this.conciergeHead = concierge.head;
+    this.conciergeArmR = concierge.rightArm;
+    this.group.add(concierge.group);
 
     const tips = [
       'Good day! Step right through the glass front doors to explore Meridian Avenue and Central Park right across the street.',
@@ -1269,7 +1250,12 @@ export class HotelBuilder {
     this.conciergeHead.rotation.y = Math.sin(elapsed * 0.9) * 0.2;
     const distConcierge = Math.hypot(playerPos.x, playerPos.z + 10.5);
     const waving = playerPos.y < 2.5 && distConcierge < 7.5;
-    this.conciergeArmR.rotation.z = waving ? 2.55 + Math.sin(elapsed * 8) * 0.25 : 0;
+    const targetWaveZ = waving ? 2.45 + Math.sin(elapsed * 7.5) * 0.22 : 0;
+    this.conciergeArmR.rotation.z = THREE.MathUtils.lerp(
+      this.conciergeArmR.rotation.z,
+      targetWaveZ,
+      Math.min(1, dt * 8)
+    );
 
     // 3. Suite 204 Hinged Door animation
     const targetDoorAngle = this.suiteDoorOpen ? Math.PI * 0.56 : 0;

@@ -12,6 +12,13 @@ import {
   WaterUniforms,
 } from './water';
 import { SoundEngine } from './audio';
+import {
+  createRealisticStandingPerson,
+  createRealisticSunbather,
+  StandingPersonHandle,
+  SunbatherConfig,
+  SunbatherHandle,
+} from './humans';
 
 export interface RooftopResult {
   colliders: AABBCollider[];
@@ -54,6 +61,8 @@ export function buildLuxuryRooftopLounge(
   const steamParticles: { sprite: THREE.Sprite; baseX: number; baseZ: number; phase: number; speed: number; radius: number }[] = [];
   const bubbleMeshes: { mesh: THREE.Mesh; angle: number; dist: number; phase: number }[] = [];
   const fireSprites: { sprite: THREE.Sprite; phase: number; baseScale: number }[] = [];
+  const sunbathers: SunbatherHandle[] = [];
+  let bartender!: StandingPersonHandle;
 
   const addCol = (minX: number, maxX: number, minY: number, maxY: number, minZ: number, maxZ: number) => {
     colliders.push({ minX, maxX, minY, maxY, minZ, maxZ, active: true, surface: 'wood' });
@@ -337,13 +346,13 @@ export function buildLuxuryRooftopLounge(
     },
   });
 
-  // === 3. SCULPTED TEAK SUN LOUNGERS & TASTEFUL SUNBATHERS IN BIKINIS ===
+  // === 3. SCULPTED TEAK SUN LOUNGERS & REALISTIC SUNBATHERS IN BIKINIS ===
   const addLounger = (
     x: number,
     z: number,
     rotY: number,
     towelHex: string,
-    includeBather?: { skin: string; hair: string; suit: string; hasHat?: boolean; pose: number }
+    includeBather?: SunbatherConfig
   ) => {
     const lg = new THREE.Group();
     lg.position.set(x, y0, z);
@@ -394,153 +403,48 @@ export function buildLuxuryRooftopLounge(
     towelBack.position.set(0, 0.088, -0.34);
     backPivot.add(towelBack);
 
-    // Add stylized, tasteful sunbathing woman in resort bikini relaxing on the lounger!
+    // High-craft continuous sculpted sunbathing woman resting naturally on lounger!
     if (includeBather) {
-      const skinMat = new THREE.MeshStandardMaterial({ color: includeBather.skin, roughness: 0.56 });
-      const hairMat = new THREE.MeshStandardMaterial({ color: includeBather.hair, roughness: 0.72 });
-      const suitMat = new THREE.MeshStandardMaterial({ color: includeBather.suit, roughness: 0.65 });
-      const shadesMat = new THREE.MeshStandardMaterial({ color: '#14171f', metalness: 0.75, roughness: 0.15 });
-
-      const woman = new THREE.Group();
-      woman.position.set(0, 0.53, 0.02);
-      lg.add(woman);
-
-      // Hips & bikini bottom
-      const hips = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.16, 0.22, 4, 0.07), suitMat);
-      hips.position.set(0, 0.04, 0.05);
-      woman.add(hips);
-
-      // Torso reclining slightly up against backrest
-      const torsoPivot = new THREE.Group();
-      torsoPivot.position.set(0, 0.04, -0.02);
-      torsoPivot.rotation.x = 0.52;
-      woman.add(torsoPivot);
-
-      const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.135, 0.24, 14), skinMat);
-      waist.rotation.x = Math.PI / 2;
-      waist.position.set(0, 0.02, -0.14);
-      torsoPivot.add(waist);
-
-      // Sculpted upper torso + stylish two-piece bikini top
-      const chest = new THREE.Mesh(new RoundedBoxGeometry(0.27, 0.15, 0.22, 4, 0.068), skinMat);
-      chest.position.set(0, 0.025, -0.34);
-      torsoPivot.add(chest);
-
-      const bikiniBand = new THREE.Mesh(new RoundedBoxGeometry(0.285, 0.125, 0.11, 4, 0.05), suitMat);
-      bikiniBand.position.set(0, 0.048, -0.33);
-      torsoPivot.add(bikiniBand);
-
-      // Bikini halter straps curving over shoulders
-      for (const side of [-1, 1]) {
-        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.02, 0.14), suitMat);
-        strap.position.set(side * 0.075, 0.1, -0.4);
-        torsoPivot.add(strap);
-      }
-
-      // Neck & Head resting on bolster pillow
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.1, 10), skinMat);
-      neck.rotation.x = Math.PI / 2;
-      neck.position.set(0, 0.03, -0.48);
-      torsoPivot.add(neck);
-
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 14), skinMat);
-      head.position.set(0, 0.06, -0.58);
-      torsoPivot.add(head);
-
-      // Stylish Hair flowing softly back onto pillow
-      const hairCap = new THREE.Mesh(
-        new THREE.SphereGeometry(0.124, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62),
-        hairMat
-      );
-      hairCap.rotation.x = -0.35;
-      hairCap.position.set(0, 0.075, -0.605);
-      torsoPivot.add(hairCap);
-
-      const hairFall = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.09, 0.24, 4, 0.04), hairMat);
-      hairFall.position.set(0, 0.0, -0.66);
-      torsoPivot.add(hairFall);
-
-      // Chic sunglasses
-      const glasses = new THREE.Mesh(new RoundedBoxGeometry(0.15, 0.036, 0.025, 2, 0.01), shadesMat);
-      glasses.position.set(0, 0.155, -0.56);
-      glasses.rotation.x = -0.25;
-      torsoPivot.add(glasses);
-
-      // Optional woven wide-brim resort sun hat!
-      if (includeBather.hasHat) {
-        const hatMat = new THREE.MeshStandardMaterial({ color: '#e6cfa3', roughness: 0.85 });
-        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.022, 20), hatMat);
-        brim.position.set(0, 0.13, -0.61);
-        brim.rotation.x = -0.32;
-        torsoPivot.add(brim);
-        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.135, 0.11, 16), hatMat);
-        crown.position.set(0, 0.175, -0.625);
-        crown.rotation.x = -0.32;
-        torsoPivot.add(crown);
-      }
-
-      // Relaxed Legs (slight natural pose variation!)
-      const thighGeo = new THREE.CylinderGeometry(0.068, 0.056, 0.42, 12);
-      const calfGeo = new THREE.CylinderGeometry(0.052, 0.036, 0.42, 12);
-      for (const side of [-1, 1]) {
-        const legL = new THREE.Group();
-        legL.position.set(side * 0.095, 0.02, 0.14);
-        woman.add(legL);
-
-        const raise = side === 1 && includeBather.pose === 1;
-        const thigh = new THREE.Mesh(thighGeo, skinMat);
-        thigh.rotation.x = Math.PI / 2 - (raise ? 0.38 : 0.04);
-        thigh.position.set(0, raise ? 0.08 : 0.01, 0.18);
-        legL.add(thigh);
-
-        const calf = new THREE.Mesh(calfGeo, skinMat);
-        calf.rotation.x = Math.PI / 2 + (raise ? 0.46 : 0.04);
-        calf.position.set(0, raise ? 0.07 : 0.0, raise ? 0.52 : 0.56);
-        legL.add(calf);
-
-        const foot = new THREE.Mesh(new RoundedBoxGeometry(0.07, 0.055, 0.13, 3, 0.025), skinMat);
-        foot.position.set(0, raise ? -0.02 : 0.02, raise ? 0.72 : 0.78);
-        foot.rotation.x = -0.3;
-        legL.add(foot);
-      }
-
-      // Relaxed Arms resting along lounger sides
-      const armGeo = new THREE.CylinderGeometry(0.038, 0.03, 0.46, 10);
-      for (const side of [-1, 1]) {
-        const arm = new THREE.Mesh(armGeo, skinMat);
-        arm.rotation.x = Math.PI / 2 + (side === -1 && includeBather.pose === 2 ? -0.6 : 0.08);
-        arm.rotation.z = side * 0.16;
-        arm.position.set(side * 0.19, 0.0, -0.22);
-        torsoPivot.add(arm);
-      }
+      const bather = createRealisticSunbather(includeBather, sunbathers.length * 2.1);
+      lg.add(bather.group);
+      sunbathers.push(bather);
     }
 
     addCol(x - 0.52, x + 0.52, y0, y0 + 0.85, z - 1.02, z + 1.02);
   };
 
-  // Sunlit Row of 6 Loungers facing South toward the Aurelia skyline + 3 Sunbathing Women!
+  // Sunlit Row of 6 Loungers facing South toward the Aurelia skyline + 3 Realistic Sunbathing Women!
   addLounger(-5.8, 4.6, 0, '#2a6c7d', {
-    skin: '#f0c4a0',
-    hair: '#3b2416',
-    suit: '#e84855', // Coral-red bikini
+    skinHex: '#eab995',
+    hairHex: '#3b2216',
+    eyeHex: '#5c4228',
+    lipHex: '#c85a62',
+    bikiniHex: '#e84855', // Coral-red bikini
     hasHat: true,
-    pose: 1,
+    sunglasses: 'aviator',
+    pose: 0,
   });
   addLounger(-3.5, 4.6, 0, '#f2e8d5'); // Open interactive lounger!
   addLounger(-1.2, 4.6, 0, '#e09f3e', {
-    skin: '#c98e63',
-    hair: '#1a1412',
-    suit: '#22c4c7', // Turquoise bikini
+    skinHex: '#c98c64',
+    hairHex: '#181312',
+    eyeHex: '#2e211b',
+    lipHex: '#a95152',
+    bikiniHex: '#1ec4c7', // Turquoise bikini
     hasHat: false,
-    pose: 2,
+    sunglasses: 'cateye',
+    pose: 1,
   });
   addLounger(1.1, 4.6, 0, '#d67465');
   addLounger(3.4, 4.6, 0, '#3e8c68', {
-    skin: '#f4ceb0',
-    hair: '#c99b4f', // Sun-kissed blonde
-    suit: '#f7c948', // Sunny yellow bikini
+    skinHex: '#f3caac',
+    hairHex: '#cc9c4d', // Honey-blonde layered waves
+    eyeHex: '#3c6e8f',
+    lipHex: '#d46d75',
+    bikiniHex: '#f7c948', // Sunny gold bikini
     hasHat: false,
-    pose: 1,
+    sunglasses: 'none',
+    pose: 2,
   });
   addLounger(5.7, 4.6, 0, '#2b475c');
 
@@ -590,18 +494,18 @@ export function buildLuxuryRooftopLounge(
   // === 4. SCALLOPED RESORT PATIO UMBRELLAS (Weighted Marble Base + Ribbed Canopy) ===
   for (const ux of [-4.65, -0.05, 4.55]) {
     const uBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.12, 18), travertineMat);
-    uBase.position.set(ux, y0 + 0.06, 3.6);
+    uBase.position.set(ux, y0 + 0.06, 3.22);
     g.add(uBase);
     const uPole = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.042, 2.95, 10), brassMat);
-    uPole.position.set(ux, y0 + 1.5, 3.6);
+    uPole.position.set(ux, y0 + 1.5, 3.22);
     g.add(uPole);
 
     const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.95, 0.58, 12), terracottaMat);
-    canopy.position.set(ux, y0 + 2.92, 3.6);
+    canopy.position.set(ux, y0 + 2.92, 3.22);
     canopy.castShadow = true;
     g.add(canopy);
     const trim = new THREE.Mesh(new THREE.CylinderGeometry(1.95, 1.97, 0.12, 12, 1, true), cushionMat);
-    trim.position.set(ux, y0 + 2.58, 3.6);
+    trim.position.set(ux, y0 + 2.58, 3.22);
     g.add(trim);
   }
 
@@ -706,17 +610,23 @@ export function buildLuxuryRooftopLounge(
     g.add(seat);
   }
 
-  // Friendly Rooftop Bartender NPC behind bar
-  const bt = new THREE.Group();
-  bt.position.set(barX - 0.65, y0, 4.0);
-  bt.rotation.y = Math.PI / 2;
-  const btShirt = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.7, 0.26), new THREE.MeshStandardMaterial({ color: '#f5f2eb' }));
-  btShirt.position.y = 1.18;
-  bt.add(btShirt);
-  const btHead = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 12), new THREE.MeshStandardMaterial({ color: '#d9a47c' }));
-  btHead.position.y = 1.72;
-  bt.add(btHead);
-  g.add(bt);
+  // Friendly Realistic Rooftop Bartender NPC behind bar
+  bartender = createRealisticStandingPerson({
+    gender: 'male',
+    skinHex: '#d9a47c',
+    hairHex: '#251a14',
+    eyeHex: '#463324',
+    hairStyle: 'short-part',
+    topHex: '#f4f0e8',
+    bottomHex: '#242a34',
+    apronHex: '#28313e',
+    accentHex: '#e6dfd3',
+    hasStubble: true,
+    highDetail: true,
+  });
+  bartender.group.position.set(barX - 0.65, y0, 4.0);
+  bartender.group.rotation.y = Math.PI / 2;
+  g.add(bartender.group);
 
   // Bar Sign mounted on beveled brass frame
   const barSignFrame = new THREE.Mesh(new RoundedBoxGeometry(0.08, 0.76, 3.4, 3, 0.025), brassMat);
@@ -789,11 +699,27 @@ export function buildLuxuryRooftopLounge(
     colliders,
     interactables,
     stringSprites,
-    update: (dt: number, elapsed: number, _playerPos: THREE.Vector3, nightFactor: number) => {
+    update: (dt: number, elapsed: number, playerPos: THREE.Vector3, nightFactor: number) => {
       // Gentle breeze on cabana curtains
       for (let i = 0; i < curtainGroups.length; i++) {
         curtainGroups[i].rotation.z = Math.sin(elapsed * 1.5 + i * 1.4) * 0.045;
       }
+
+      // Subtle relaxed lifelike head movement on sunbathing guests & friendly bartender
+      for (let i = 0; i < sunbathers.length; i++) {
+        const sb = sunbathers[i];
+        sb.headGroup.rotation.y = sb.baseHeadRotY + Math.sin(elapsed * 0.55 + sb.phase) * 0.07;
+        sb.headGroup.rotation.x = sb.baseHeadRotX + Math.sin(elapsed * 0.9 + sb.phase) * 0.02;
+      }
+      bartender.head.rotation.y = Math.sin(elapsed * 0.85) * 0.22;
+      const distBar = Math.hypot(playerPos.x - (barX + 1.2), playerPos.z - 4.0);
+      const barWave = Math.abs(playerPos.y - y0) < 2.2 && distBar < 5.5;
+      const targetBarZ = barWave ? 2.4 + Math.sin(elapsed * 7.2) * 0.22 : 0;
+      bartender.rightArm.rotation.z = THREE.MathUtils.lerp(
+        bartender.rightArm.rotation.z,
+        targetBarZ,
+        Math.min(1, dt * 8)
+      );
 
       // Floating pool ring gently bobbing & drifting
       floatRing.position.y = y0 + 0.41 + Math.sin(elapsed * 1.8) * 0.025;

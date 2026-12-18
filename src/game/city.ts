@@ -26,6 +26,7 @@ import {
 } from './water';
 import { SoundEngine } from './audio';
 import { ShopsBuilder } from './shops';
+import { createRealisticStandingPerson } from './humans';
 
 interface Vehicle {
   group: THREE.Group;
@@ -43,10 +44,10 @@ interface Vehicle {
 
 interface Pedestrian {
   group: THREE.Group;
-  leftLeg: THREE.Mesh;
-  rightLeg: THREE.Mesh;
-  leftArm: THREE.Mesh;
-  rightArm: THREE.Mesh;
+  leftLeg: THREE.Object3D;
+  rightLeg: THREE.Object3D;
+  leftArm: THREE.Object3D;
+  rightArm: THREE.Object3D;
   waypoints: THREE.Vector2[];
   targetIdx: number;
   speed: number;
@@ -1348,9 +1349,12 @@ export class CityBuilder {
   }
 
   private buildPedestrians(): void {
-    const jacketColors = ['#c94c4c', '#3c6ba6', '#e0a943', '#3b8262', '#7c4c9c', '#d66b47', '#39465e', '#e3d9c6'];
-    const pantsColors = ['#242b38', '#333b4a', '#4a3d33', '#233240'];
-    const skinTones = ['#f0c7a4', '#d9a47c', '#9e6b48', '#e6b894'];
+    const jacketColors = ['#b8464a', '#355f94', '#d49d3b', '#367559', '#6e458c', '#c8603f', '#323f54', '#dcd2be', '#2d596b', '#8f3f52'];
+    const pantsColors = ['#242b38', '#333b4a', '#4a3d33', '#233240', '#2e2b29'];
+    const skinTones = ['#f0c7a4', '#d9a47c', '#9e6b48', '#e6b894', '#c28860', '#7c5036'];
+    const hairColors = ['#221915', '#472d1c', '#181414', '#b88b4a', '#693c24', '#382a23'];
+    const femaleStyles: ('long-wavy' | 'bob' | 'ponytail')[] = ['long-wavy', 'bob', 'ponytail'];
+    const maleStyles: ('short-part' | 'cropped')[] = ['short-part', 'cropped'];
 
     const routes: THREE.Vector2[][] = [
       // Meridian Ave North Sidewalk (passing right outside the hotel!)
@@ -1378,61 +1382,36 @@ export class CityBuilder {
 
     for (let i = 0; i < 28; i++) {
       const route = routes[i % routes.length];
-      const ped = new THREE.Group();
-
-      const jacketMat = new THREE.MeshStandardMaterial({
-        color: jacketColors[i % jacketColors.length],
-        roughness: 0.8,
+      const isFemale = i % 2 === 0;
+      const person = createRealisticStandingPerson({
+        gender: isFemale ? 'female' : 'male',
+        skinHex: skinTones[i % skinTones.length],
+        hairHex: hairColors[(i * 5 + 1) % hairColors.length],
+        hairStyle: isFemale
+          ? femaleStyles[i % femaleStyles.length]
+          : maleStyles[i % maleStyles.length],
+        topHex: jacketColors[i % jacketColors.length],
+        bottomHex: pantsColors[i % pantsColors.length],
+        accentHex: i % 3 === 0 ? '#f0ebe0' : undefined,
+        hasSkirt: isFemale && i % 4 === 0,
+        hasStubble: !isFemale && i % 3 === 1,
+        heightScale: isFemale ? 0.94 + (i % 3) * 0.025 : 0.99 + (i % 3) * 0.025,
+        highDetail: false, // Balanced geometry detail for silky 60fps across 28 strolling citizens!
       });
-      const pantsMat = new THREE.MeshStandardMaterial({
-        color: pantsColors[i % pantsColors.length],
-        roughness: 0.85,
-      });
-      const skinMat = new THREE.MeshStandardMaterial({
-        color: skinTones[i % skinTones.length],
-        roughness: 0.7,
-      });
-
-      const legGeo = new THREE.BoxGeometry(0.16, 0.72, 0.16);
-      const leftLeg = new THREE.Mesh(legGeo, pantsMat);
-      leftLeg.position.set(-0.11, 0.36, 0);
-      ped.add(leftLeg);
-
-      const rightLeg = new THREE.Mesh(legGeo, pantsMat);
-      rightLeg.position.set(0.11, 0.36, 0);
-      ped.add(rightLeg);
-
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.62, 0.24), jacketMat);
-      torso.position.y = 1.02;
-      torso.castShadow = true;
-      ped.add(torso);
-
-      const armGeo = new THREE.BoxGeometry(0.13, 0.56, 0.14);
-      const leftArm = new THREE.Mesh(armGeo, jacketMat);
-      leftArm.position.set(-0.29, 1.0, 0);
-      ped.add(leftArm);
-
-      const rightArm = new THREE.Mesh(armGeo, jacketMat);
-      rightArm.position.set(0.29, 1.0, 0);
-      ped.add(rightArm);
-
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 10), skinMat);
-      head.position.y = 1.52;
-      ped.add(head);
 
       const startIdx = i % route.length;
       const nextIdx = (startIdx + 1) % route.length;
       const frac = ((i * 0.37) % 1);
       const startPt = route[startIdx].clone().lerp(route[nextIdx], frac);
-      ped.position.set(startPt.x, 0.04, startPt.y);
+      person.group.position.set(startPt.x, 0.04, startPt.y);
 
-      this.group.add(ped);
+      this.group.add(person.group);
       this.pedestrians.push({
-        group: ped,
-        leftLeg,
-        rightLeg,
-        leftArm,
-        rightArm,
+        group: person.group,
+        leftLeg: person.leftLeg,
+        rightLeg: person.rightLeg,
+        leftArm: person.leftArm,
+        rightArm: person.rightArm,
         waypoints: route,
         targetIdx: nextIdx,
         speed: 1.35 + (i % 4) * 0.24,

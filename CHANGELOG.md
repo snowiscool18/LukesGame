@@ -2,6 +2,14 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.9 — 2026-12-18
+- **Realistic Anatomical 3D Human Character Overhaul** ([src/game/humans.ts](src/game/humans.ts), [src/game/rooftopLounge.ts](src/game/rooftopLounge.ts), [src/game/hotel.ts](src/game/hotel.ts), [src/game/shops.ts](src/game/shops.ts), [src/game/city.ts](src/game/city.ts)):
+  - Built a dedicated procedural anatomical 3D character engine (`src/game/humans.ts`) replacing every blocky box/cylinder NPC across the entire world with smooth, continuous, properly proportioned human geometry.
+  - **Sculpted 3D Heads & Faces**: Anatomically sculpted cranium, oval jawline, cheekbones, nose bridge & tip, orbital sockets, glossy 3D iris/pupil eyeballs with catchlights, curved eyelashes, sculpted lips, ears, and pixel-aligned procedural 512×512 face skin textures (eyebrows, warm cheek blush, natural lip shading, hairline blending).
+  - **Lush Volumetric Hair & Accessories**: Continuous multi-ring hair coiffures with wispy layered accent locks and silky strand textures, designer gold aviator & cat-eye sunglasses resting on the nose bridge, and an organic wavy-brimmed woven raffia resort sun hat.
+  - **Continuous Seamless Bodies, Limbs, Hands & Feet**: Twist-free parallel-transport curved lofts eliminate flat cylinder end-caps and stepped joints — smooth reclined spine & hourglass torso-to-neck contours, bent knees & crossed ankles, sculpted 5-finger hands, and arched 5-toed bare feet with pedicure polish, paired with soft matte-natural PBR skin (`MeshPhysicalMaterial` with warm subsurface-like sheen).
+  - **Razor-Smooth Conformal Swimwear & Tailored Outfits**: Parametric surface-fitted ribbed bikini tops & high-cut bottoms with curved halter neck straps and side hip bows on the 3 rooftop sunbathers (plus shifted patio umbrella spacing), alongside upgraded tailored standing characters for the lobby Concierge (Arthur in tuxedo & crimson tie), rooftop bartender, all 8 downtown shopkeepers, and all 28 strolling city pedestrians.
+
 ## v0.0.8 — 2026-12-18
 - **Luxury Rooftop Pool Oasis, Steaming Hot Tub & Sunbathers** ([src/game/rooftopLounge.ts](src/game/rooftopLounge.ts), [src/game/hotel.ts](src/game/hotel.ts)):
   - Upgraded the Floor 3 swimming pool with rounded travertine marble coping, interior turquoise tile liner, animated GLSL water shader with strong underwater caustics, curved chrome entry ladder handrails, and a gently bobbing coral pool ring.

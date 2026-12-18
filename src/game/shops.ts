@@ -7,6 +7,7 @@ import {
   createSignTexture,
 } from './textures';
 import { SoundEngine } from './audio';
+import { createRealisticStandingPerson } from './humans';
 
 export type ShopId =
   | 'mart'
@@ -47,8 +48,8 @@ interface ShopDoorAnim {
 }
 
 interface AnimatedNpc {
-  head: THREE.Mesh;
-  armR: THREE.Mesh;
+  head: THREE.Object3D;
+  armR: THREE.Object3D;
   posX: number;
   posZ: number;
   phase: number;
@@ -412,43 +413,35 @@ export class ShopsBuilder {
     hairHex: string,
     skinHex: string
   ): void {
-    const g = new THREE.Group();
-    g.position.set(x, 0.04, z);
-    g.rotation.y = rotY;
+    const idx = this.npcs.length;
+    const isFemale = idx % 2 === 1;
+    const femaleHairStyles: ('long-wavy' | 'bob' | 'ponytail')[] = ['bob', 'ponytail', 'long-wavy'];
+    const maleHairStyles: ('short-part' | 'cropped')[] = ['short-part', 'cropped'];
 
-    const shirtMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.75 });
-    const apronMat = new THREE.MeshStandardMaterial({ color: apronHex, roughness: 0.82 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.65 });
-
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.72, 0.28), shirtMat);
-    torso.position.y = 1.15;
-    g.add(torso);
-
-    const apron = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 0.3), apronMat);
-    apron.position.y = 1.08;
-    g.add(apron);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 14), skinMat);
-    head.position.y = 1.72;
-    g.add(head);
-
-    const hair = new THREE.Mesh(
-      new THREE.SphereGeometry(0.21, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
-      new THREE.MeshStandardMaterial({ color: hairHex, roughness: 0.8 })
-    );
-    hair.position.y = 1.76;
-    g.add(hair);
-
-    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.14), shirtMat);
-    armL.position.set(-0.33, 1.12, 0.04);
-    g.add(armL);
-
-    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.14), shirtMat);
-    armR.position.set(0.33, 1.15, 0.08);
-    g.add(armR);
-
-    this.group.add(g);
-    this.npcs.push({ head, armR, posX: x, posZ: z, phase: this.npcs.length * 1.4 });
+    const person = createRealisticStandingPerson({
+      gender: isFemale ? 'female' : 'male',
+      skinHex,
+      hairHex,
+      hairStyle: isFemale
+        ? femaleHairStyles[Math.floor(idx / 2) % femaleHairStyles.length]
+        : maleHairStyles[Math.floor(idx / 2) % maleHairStyles.length],
+      topHex: shirtHex,
+      bottomHex: '#252b36',
+      apronHex,
+      accentHex: shirtHex,
+      hasStubble: !isFemale && idx % 4 === 0,
+      highDetail: true,
+    });
+    person.group.position.set(x, 0.04, z);
+    person.group.rotation.y = rotY;
+    this.group.add(person.group);
+    this.npcs.push({
+      head: person.head,
+      armR: person.rightArm,
+      posX: x,
+      posZ: z,
+      phase: idx * 1.4,
+    });
   }
 
   // =========================================================================
@@ -1230,7 +1223,9 @@ export class ShopsBuilder {
       const n = this.npcs[i];
       n.head.rotation.y = Math.sin(elapsed * 0.9 + n.phase) * 0.22;
       const dist = Math.hypot(playerPos.x - n.posX, playerPos.z - n.posZ);
-      n.armR.rotation.z = dist < 5.5 && playerPos.y < 3 ? 2.45 + Math.sin(elapsed * 7.5 + n.phase) * 0.25 : 0;
+      const targetArmZ =
+        dist < 5.5 && playerPos.y < 3 ? 2.4 + Math.sin(elapsed * 7.2 + n.phase) * 0.22 : 0;
+      n.armR.rotation.z = THREE.MathUtils.lerp(n.armR.rotation.z, targetArmZ, Math.min(1, dt * 8));
     }
 
     // 3. Subtle lively glow on arcade screens & cinema screen
