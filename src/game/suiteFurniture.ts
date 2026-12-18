@@ -5,6 +5,8 @@ import {
   createAlarmClockTexture,
   createDuvetTexture,
   createGlowSpriteTexture,
+  createLaptopKeyboardTexture,
+  createLaptopScreenTexture,
   createNoiseBumpTexture,
   createPaintingTexture,
   createSuiteRugTexture,
@@ -551,39 +553,134 @@ export function buildRoundedSuite204Furniture(
   deskDrawer.position.set(0.02, 0.67, 0.68);
   deskGroup.add(deskDrawer);
 
-  // Sleek Aluminum Laptop with Glowing Screen
-  const laptopMat = new THREE.MeshStandardMaterial({ color: '#c4cad4', metalness: 0.85, roughness: 0.22 });
-  const laptopBase = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.018, 0.44, 3, 0.008), laptopMat);
-  laptopBase.position.set(-0.02, 0.81, -0.1);
-  deskGroup.add(laptopBase);
-  const lid = new THREE.Mesh(new RoundedBoxGeometry(0.015, 0.28, 0.44, 2, 0.006), laptopMat);
-  lid.position.set(0.16, 0.94, -0.1);
-  lid.rotation.z = -0.22;
-  deskGroup.add(lid);
-  const scr = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.41, 0.25),
-    new THREE.MeshBasicMaterial({ color: '#70c4ff' })
-  );
-  scr.position.set(0.148, 0.94, -0.1);
-  scr.rotation.y = -Math.PI / 2;
-  scr.rotation.x = 0.22;
-  deskGroup.add(scr);
+  // === REALISTIC HINGED UNIBODY ALUMINUM LAPTOP (Keyboard, Trackpad, Dark Bezel, AureliaOS Screen) ===
+  const laptopGroup = new THREE.Group();
+  laptopGroup.position.set(-0.04, 0.802, -0.1);
+  deskGroup.add(laptopGroup);
 
-  // Sculpted Ceramic Coffee Mug
+  const laptopAlumMat = new THREE.MeshStandardMaterial({
+    color: '#c8ced8',
+    metalness: 0.86,
+    roughness: 0.24,
+    envMapIntensity: 1.25,
+  });
+  const laptopFootMat = new THREE.MeshStandardMaterial({ color: '#181b21', roughness: 0.9 });
+  const laptopBezelMat = new THREE.MeshPhysicalMaterial({
+    color: '#101319',
+    roughness: 0.14,
+    metalness: 0.1,
+    clearcoat: 0.8,
+    clearcoatRoughness: 0.08,
+  });
+
+  // 4 Tiny rubber feet resting cleanly on walnut desk top
+  for (const fx of [-0.125, 0.125]) {
+    for (const fz of [-0.185, 0.185]) {
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.004, 10), laptopFootMat);
+      foot.position.set(fx, 0.002, fz);
+      laptopGroup.add(foot);
+    }
+  }
+
+  // Rounded aluminum lower chassis (front edge at -X facing the desk chair!)
+  const laptopBase = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.014, 0.43, 3, 0.005), laptopAlumMat);
+  laptopBase.position.set(0, 0.01, 0);
+  laptopGroup.add(laptopBase);
+
+  // Full QWERTY keyboard deck recessed cleanly on top of base (facing chair at -X)
+  const kbMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.365, 0.155),
+    new THREE.MeshStandardMaterial({ map: createLaptopKeyboardTexture(), roughness: 0.65 })
+  );
+  kbMesh.rotation.x = -Math.PI / 2;
+  kbMesh.rotation.z = -Math.PI / 2;
+  kbMesh.position.set(0.032, 0.0176, 0);
+  laptopGroup.add(kbMesh);
+
+  // Subtle glass trackpad in front of keyboard (-X palmrest)
+  const trackpad = new THREE.Mesh(
+    new RoundedBoxGeometry(0.086, 0.002, 0.135, 2, 0.001),
+    new THREE.MeshStandardMaterial({ color: '#aeb6c2', metalness: 0.55, roughness: 0.18 })
+  );
+  trackpad.position.set(-0.095, 0.0172, 0);
+  laptopGroup.add(trackpad);
+
+  // Precision dark hinge cylinder connecting base & lid at rear (+X edge)
+  const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.31, 14), laptopFootMat);
+  hinge.rotation.x = Math.PI / 2;
+  hinge.position.set(0.146, 0.017, 0);
+  laptopGroup.add(hinge);
+
+  // Shared hinged lid pivot group — lid shell, glass bezel, screen & webcam all rotate together cleanly!
+  const lidPivot = new THREE.Group();
+  lidPivot.position.set(0.146, 0.018, 0);
+  lidPivot.rotation.z = -0.26; // Open ~105° toward the desk chair!
+  laptopGroup.add(lidPivot);
+
+  const lidW = 0.011;
+  const lidH = 0.275;
+  const lidD = 0.425;
+
+  const lidShell = new THREE.Mesh(new RoundedBoxGeometry(lidW, lidH, lidD, 3, 0.004), laptopAlumMat);
+  lidShell.position.set(0, lidH / 2, 0);
+  lidPivot.add(lidShell);
+
+  // Dark glass display bezel mounted flush on local -X inner face
+  const bezel = new THREE.Mesh(new THREE.PlaneGeometry(lidD - 0.018, lidH - 0.018), laptopBezelMat);
+  bezel.rotation.y = -Math.PI / 2;
+  bezel.position.set(-lidW / 2 - 0.0008, lidH / 2, 0);
+  lidPivot.add(bezel);
+
+  // Crisp glowing AureliaOS desktop screen flush just inside the bezel (zero clipping!)
+  const scr = new THREE.Mesh(
+    new THREE.PlaneGeometry(lidD - 0.036, lidH - 0.044),
+    new THREE.MeshBasicMaterial({ map: createLaptopScreenTexture() })
+  );
+  scr.rotation.y = -Math.PI / 2;
+  scr.position.set(-lidW / 2 - 0.0018, lidH / 2 + 0.004, 0);
+  lidPivot.add(scr);
+
+  // Tiny centered FaceTime camera lens in top bezel
+  const webcam = new THREE.Mesh(
+    new THREE.CircleGeometry(0.0038, 10),
+    new THREE.MeshBasicMaterial({ color: '#1f4f38' })
+  );
+  webcam.rotation.y = -Math.PI / 2;
+  webcam.position.set(-lidW / 2 - 0.0019, lidH - 0.014, 0);
+  lidPivot.add(webcam);
+
+  // Sculpted Ceramic Coffee Mug with Dark Coffee Inside & Curved Handle
+  const mugGroup = new THREE.Group();
+  mugGroup.position.set(-0.14, 0.8, 0.34);
+  deskGroup.add(mugGroup);
   const mug = new THREE.Mesh(
     new THREE.LatheGeometry(
       [
         new THREE.Vector2(0.01, 0),
         new THREE.Vector2(0.044, 0),
-        new THREE.Vector2(0.046, 0.095),
-        new THREE.Vector2(0.04, 0.098),
+        new THREE.Vector2(0.047, 0.092),
+        new THREE.Vector2(0.041, 0.096),
+        new THREE.Vector2(0.037, 0.072),
       ],
-      16
+      20
     ),
     porcelainMat
   );
-  mug.position.set(-0.14, 0.8, 0.34);
-  deskGroup.add(mug);
+  mugGroup.add(mug);
+  const coffee = new THREE.Mesh(
+    new THREE.CircleGeometry(0.039, 18),
+    new THREE.MeshStandardMaterial({ color: '#2b1a10', roughness: 0.12 })
+  );
+  coffee.rotation.x = -Math.PI / 2;
+  coffee.position.y = 0.082;
+  mugGroup.add(coffee);
+  const mugHandleCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.044, 0.074, 0),
+    new THREE.Vector3(0.072, 0.068, 0),
+    new THREE.Vector3(0.072, 0.028, 0),
+    new THREE.Vector3(0.042, 0.02, 0),
+  ]);
+  mugGroup.add(new THREE.Mesh(new THREE.TubeGeometry(mugHandleCurve, 14, 0.008, 8, false), porcelainMat));
 
   // Curved Brass Gooseneck Desk Lamp
   const deskLampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.026, 16), brassMat);

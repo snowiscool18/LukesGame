@@ -747,6 +747,157 @@ export function createTvBroadcastTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+export function createLaptopKeyboardTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 256);
+  // Dark anodized recessed key well
+  ctx.fillStyle = '#1b1f27';
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.strokeStyle = '#383e4a';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, 504, 248);
+
+  const rows = [
+    { count: 14, h: 28, y: 14 }, // function row
+    { count: 14, h: 40, y: 48 }, // number row
+    { count: 14, h: 40, y: 94 }, // QWERTY
+    { count: 13, h: 40, y: 140 }, // ASDF
+    { count: 12, h: 40, y: 186 }, // ZXCV
+  ];
+
+  const drawKey = (x: number, y: number, w: number, h: number, label = '') => {
+    ctx.fillStyle = '#11141a';
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 4);
+    ctx.fill();
+    ctx.fillStyle = '#232833';
+    ctx.beginPath();
+    ctx.roundRect(x + 2, y + 1, w - 4, h - 4, 3);
+    ctx.fill();
+    if (label) {
+      ctx.fillStyle = 'rgba(235, 240, 250, 0.72)';
+      ctx.font = '600 10px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, x + w / 2, y + h / 2 - 1);
+    }
+  };
+
+  const labels = [
+    ['esc', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+    ['`', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '⌫'],
+    ['tab', 'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '[', ']', '\\'],
+    ['caps', 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';', "'", '⏎'],
+    ['⇧', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/', '⇧'],
+  ];
+
+  rows.forEach((row, rIdx) => {
+    const gap = 4;
+    const totalW = 492;
+    const kw = (totalW - gap * (row.count - 1)) / row.count;
+    for (let i = 0; i < row.count; i++) {
+      drawKey(10 + i * (kw + gap), row.y, kw, row.h, labels[rIdx][i]);
+    }
+  });
+
+  // Bottom modifier row + Spacebar
+  drawKey(10, 231, 44, 18, 'fn');
+  drawKey(58, 231, 44, 18, '^');
+  drawKey(106, 231, 44, 18, '⌥');
+  drawKey(154, 231, 52, 18, '⌘');
+  drawKey(210, 231, 152, 18, '');
+  drawKey(366, 231, 52, 18, '⌘');
+  drawKey(422, 231, 80, 18, '← ↓ →');
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+export function createLaptopScreenTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 320);
+
+  // Scenic Aurelia coastal dusk wallpaper gradient
+  const grad = ctx.createLinearGradient(0, 0, 512, 320);
+  grad.addColorStop(0, '#1e3c72');
+  grad.addColorStop(0.52, '#3d7ba8');
+  grad.addColorStop(0.82, '#e3a574');
+  grad.addColorStop(1, '#f4d29c');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 320);
+
+  // Soft distant skyline silhouette
+  ctx.fillStyle = 'rgba(18, 28, 48, 0.35)';
+  [48, 86, 64, 118, 76, 98, 56, 72, 108, 60].forEach((h, i) => {
+    ctx.fillRect(i * 52, 275 - h, 46, h + 45);
+  });
+
+  // Top translucent menu bar
+  ctx.fillStyle = 'rgba(15, 22, 36, 0.55)';
+  ctx.fillRect(0, 0, 512, 22);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText('●  AureliaOS   File   Explore   Map   Weather', 10, 11);
+  ctx.textAlign = 'right';
+  ctx.fillText('8:15 AM  100%', 502, 11);
+
+  // Open floating app window
+  ctx.fillStyle = 'rgba(248, 250, 254, 0.94)';
+  ctx.beginPath();
+  ctx.roundRect(82, 48, 348, 200, 10);
+  ctx.fill();
+  // Window title bar & traffic lights
+  ctx.fillStyle = '#e7ecf2';
+  ctx.beginPath();
+  ctx.roundRect(82, 48, 348, 26, [10, 10, 0, 0]);
+  ctx.fill();
+  ['#ff5f56', '#ffbd2e', '#27c93f'].forEach((col, i) => {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(98 + i * 16, 61, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.fillStyle = '#334155';
+  ctx.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Welcome to The Grand Meridian', 256, 61);
+
+  // Window body text
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#1e293b';
+  ctx.font = '700 18px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText('Suite 204 • Aurelia City', 102, 104);
+  ctx.fillStyle = '#475569';
+  ctx.font = '500 12px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText('• Elevator (West) & Grand Stairs (East) → Lobby', 102, 134);
+  ctx.fillText('• 8 Walk-In Downtown Shops across Meridian Ave', 102, 158);
+  ctx.fillText('• Central Park Fountain & Aurelia Harbor Pier', 102, 182);
+  ctx.fillText('• Rooftop Sky Lounge & Pool on Floor 3', 102, 206);
+  ctx.fillStyle = '#c4832b';
+  ctx.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText('Today: Clear 72°F  •  Golden Sunset 6:15 PM', 102, 232);
+
+  // Glass bottom dock with crisp icons
+  ctx.fillStyle = 'rgba(20, 28, 42, 0.52)';
+  ctx.beginPath();
+  ctx.roundRect(146, 276, 220, 34, 10);
+  ctx.fill();
+  const dockCols = ['#52a8ff', '#4ce08a', '#ffd052', '#ff7096', '#9d7aff', '#f0f4f8'];
+  dockCols.forEach((col, i) => {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.roundRect(160 + i * 33, 282, 22, 22, 6);
+    ctx.fill();
+  });
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 let cachedGlowTex: THREE.CanvasTexture | null = null;
 
 export function createGlowSpriteTexture(): THREE.CanvasTexture {

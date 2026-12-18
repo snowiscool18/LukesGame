@@ -2,11 +2,14 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.7 — 2026-12-18
+- **Fixed Suite 204 Desk Laptop & Coffee Mug** ([src/game/suiteFurniture.ts](src/game/suiteFurniture.ts), [src/game/textures.ts](src/game/textures.ts)):
+  - Eliminated the tilted screen clipping bug by parenting the aluminum lid shell, glossy dark glass bezel, display screen, and webcam lens inside a single hinged `lidPivot` group.
+  - Added a recessed cylindrical hinge, 4 dark rubber feet, full **QWERTY keyboard deck texture**, glass **trackpad**, and a crisp **AureliaOS desktop wallpaper/window screen texture** (menu bar, app dock, city guide window, live weather).
+  - Added a curved porcelain handle and coffee surface inside the ceramic desk mug.
+
 ## v0.0.6 — 2026-12-18
-- **Fixed Suite 204 Swivel Desk Chair & Reading Armchair** ([src/game/suiteFurniture.ts](src/game/suiteFurniture.ts)):
-  - Replaced the broken Euler-rotated 5-star chair legs (which left a gap and splayed awkwardly) with a true **Y-rotated 5-star curved chrome base** where every spoke connects seamlessly into the central chrome hub and terminates in dual-wheel rubber casters flush with the oak floor.
-  - Added a pneumatic gas-lift column, under-seat tilt control plate, height lever, **curved chrome support spine** anchoring the backrest, dark walnut bentwood rear shell, 3-rib tufted reclined cognac leather backrest, and curved chrome loop armrests with padded leather caps.
-  - Refined the reading armchair near the panoramic window with a continuous sculpted wrap-around bolster tube back/arms and brass leg ferrules (replacing the hollow partial-cylinder shell).
+- Fixed Suite 204 swivel desk chair (connected Y-rotated 5-star curved chrome base with caster wheels, gas-lift column, curved support spine, bentwood back shell, tufted cognac ribs, padded loop armrests) and refined the reading armchair.
 
 ## v0.0.5 — 2026-12-18
 - Fixed corridor wayfinding sign & wall sconce overlap and added global `createSignTexture` text auto-fitting with safety margins.
