@@ -2,11 +2,15 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.8 — 2026-12-18
+- **Luxury Rooftop Pool Oasis, Steaming Hot Tub & Sunbathers** ([src/game/rooftopLounge.ts](src/game/rooftopLounge.ts), [src/game/hotel.ts](src/game/hotel.ts)):
+  - Upgraded the Floor 3 swimming pool with rounded travertine marble coping, interior turquoise tile liner, animated GLSL water shader with strong underwater caustics, curved chrome entry ladder handrails, and a gently bobbing coral pool ring.
+  - Added a **circular steaming hot tub / jacuzzi** right beside the pool with a slatted teakwood skirt, brass accent bands, rounded travertine rim, entry step, animated bubbling water shader, pulsing foam rings, rising translucent steam wisps, cyan night LED glow, and interactive **`E` — "Soak in the Steaming Hot Tub"**.
+  - Added **8 sculpted teak & cushion sun loungers** (reclined hinged backrests, rolled bolster pillows, colorful beach towels) with **3 stylized women sunbathing in colorful bikinis** (coral-red, turquoise, and yellow — sunglasses, varied relaxed poses, wide-brim woven sun hat).
+  - Added **round marble cocktail side tables** with tropical drinks & straws, **3 scalloped resort patio umbrellas** with weighted marble bases, a **private brass-framed cabana daybed** with gently swaying cream linen curtains, a **stone fire pit table** with dancing flames, a **rounded teak & travertine Sky Bar** with 4 swivel bar stools, bartender NPC, and interactive tropical drink order, plus **Edison string lights hanging from real sagging catenary cables**.
+
 ## v0.0.7 — 2026-12-18
-- **Fixed Suite 204 Desk Laptop & Coffee Mug** ([src/game/suiteFurniture.ts](src/game/suiteFurniture.ts), [src/game/textures.ts](src/game/textures.ts)):
-  - Eliminated the tilted screen clipping bug by parenting the aluminum lid shell, glossy dark glass bezel, display screen, and webcam lens inside a single hinged `lidPivot` group.
-  - Added a recessed cylindrical hinge, 4 dark rubber feet, full **QWERTY keyboard deck texture**, glass **trackpad**, and a crisp **AureliaOS desktop wallpaper/window screen texture** (menu bar, app dock, city guide window, live weather).
-  - Added a curved porcelain handle and coffee surface inside the ceramic desk mug.
+- Rebuilt Suite 204 desk laptop around a shared hinged `lidPivot` (zero clipping) with QWERTY keyboard deck, glass trackpad, AureliaOS desktop screen, webcam dot, rubber feet, and coffee mug handle.
 
 ## v0.0.6 — 2026-12-18
 - Fixed Suite 204 swivel desk chair (connected Y-rotated 5-star curved chrome base with caster wheels, gas-lift column, curved support spine, bentwood back shell, tufted cognac ribs, padded loop armrests) and refined the reading armchair.

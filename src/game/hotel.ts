@@ -12,13 +12,9 @@ import {
   createSignTexture,
   createStoneFacadeTexture,
 } from './textures';
-import {
-  createRealisticWaterMaterial,
-  updateWaterUniforms,
-  WaterUniforms,
-} from './water';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { buildRoundedSuite204Furniture } from './suiteFurniture';
+import { buildLuxuryRooftopLounge, RooftopResult } from './rooftopLounge';
 import { SoundEngine } from './audio';
 
 export const FLOOR_HEIGHT = 5.0;
@@ -81,10 +77,8 @@ export class HotelBuilder {
   // Animated lobby concierge & rooftop pool
   private conciergeHead!: THREE.Mesh;
   private conciergeArmR!: THREE.Mesh;
-  private rooftopPoolMesh!: THREE.Mesh;
-  private poolWaterUniforms!: WaterUniforms;
+  private rooftop!: RooftopResult;
   private marqueeGlowMats: THREE.MeshStandardMaterial[] = [];
-  private rooftopStringSprites: THREE.Sprite[] = [];
 
   private readonly sound: SoundEngine;
   private readonly callbacks: HotelCallbacks;
@@ -1130,143 +1124,23 @@ export class HotelBuilder {
 
   private buildRooftopLounge(): void {
     const y0 = FLOOR_HEIGHT * 2; // 10.0
-    const glassParapet = new THREE.MeshPhysicalMaterial({
-      color: '#c7e5f7',
-      transparent: true,
-      opacity: 0.32,
-      roughness: 0.1,
-    });
-    const brass = new THREE.MeshStandardMaterial({ color: '#d8b062', roughness: 0.3, metalness: 0.8 });
-    const deckWood = new THREE.MeshStandardMaterial({ color: '#7a573b', roughness: 0.72 });
-    const cushion = new THREE.MeshStandardMaterial({ color: '#f2ece1', roughness: 0.85 });
-    const umbrellaMat = new THREE.MeshStandardMaterial({ color: '#d96941', roughness: 0.75 });
 
-    // Perimeter Glass Safety Parapets around entire rooftop (1.28m tall)
-    this.addBox(-16, 16, y0, y0 + 1.28, -16, -15.78, glassParapet, true);
-    this.addBox(-16, 16, y0, y0 + 1.28, 9.78, 10, glassParapet, true);
-    this.addBox(-16, -15.78, y0, y0 + 1.28, -16, 10, glassParapet, true);
-    this.addBox(15.78, 16, y0, y0 + 1.28, -16, 10, glassParapet, true);
-    // Brass handrail cap along rooftop parapet
-    this.addBox(-16, 16, y0 + 1.26, y0 + 1.34, -16, -15.75, brass, false);
-    this.addBox(-16, 16, y0 + 1.26, y0 + 1.34, 9.75, 10, brass, false);
-    this.addBox(-16, -15.75, y0 + 1.26, y0 + 1.34, -16, 10, brass, false);
-    this.addBox(15.75, 16, y0 + 1.26, y0 + 1.34, -16, 10, brass, false);
-
-    // === ROOFTOP PLUNGE POOL ===
-    this.addBox(-8.2, 2.2, y0, y0 + 0.48, -13.6, -13.1, deckWood, true);
-    this.addBox(-8.2, 2.2, y0, y0 + 0.48, -7.7, -7.2, deckWood, true);
-    this.addBox(-8.2, -7.7, y0, y0 + 0.48, -13.1, -7.7, deckWood, true);
-    this.addBox(1.7, 2.2, y0, y0 + 0.48, -13.1, -7.7, deckWood, true);
-
-    const poolWater = createRealisticWaterMaterial({
-      deepColor: '#0e6d87',
-      shallowColor: '#28cfe0',
-      waveScale: 0.72,
-      waveStrength: 0.08,
-      caustics: 0.42,
-    });
-    this.poolWaterUniforms = poolWater.uniforms;
-    this.rooftopPoolMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(9.4, 5.4, 24, 16),
-      poolWater.material
-    );
-    this.rooftopPoolMesh.rotation.x = -Math.PI / 2;
-    this.rooftopPoolMesh.position.set(-3.0, y0 + 0.36, -10.4);
-    this.group.add(this.rooftopPoolMesh);
-    // Keep player from walking straight into the pool box
-    this.colliders.push({
-      minX: -7.8,
-      maxX: 1.8,
-      minY: y0,
-      maxY: y0 + 1.1,
-      minZ: -13.2,
-      maxZ: -7.6,
-      active: true,
-    });
-
-    // === SUN LOUNGERS & UMBRELLAS FACING THE CITY SKYLINE ===
-    for (const lx of [-6.5, -2.5, 1.5, 5.5]) {
-      this.addBox(lx - 0.5, lx + 0.5, y0, y0 + 0.4, 3.8, 5.8, deckWood, true);
-      this.addBox(lx - 0.44, lx + 0.44, y0 + 0.4, y0 + 0.52, 3.9, 5.7, cushion, false);
-    }
-
-    // Interactive Skyline Lounge Chair
-    this.interactables.push({
-      id: 'rooftop-lounger',
-      label: () => 'Relax on Rooftop Sky Lounger',
-      position: new THREE.Vector3(-2.5, y0 + 0.65, 4.8),
-      radius: 2.8,
-      onInteract: () => {
-        this.callbacks.onSitOnRooftop(
-          new THREE.Vector3(-2.5, y0 + 1.32, 4.8),
-          new THREE.Vector3(-2.5, y0, 3.0),
-          Math.PI
-        );
+    this.rooftop = buildLuxuryRooftopLounge(this.group, y0, this.sound, {
+      onSit: (eyePos, returnPos, yaw, message) => {
+        this.callbacks.onSitOnRooftop(eyePos, returnPos, yaw);
+        this.callbacks.onShowToast('Sky Lounge', message);
       },
+      onShowToast: (speaker, text) => this.callbacks.onShowToast(speaker, text),
     });
+    this.colliders.push(...this.rooftop.colliders);
+    this.interactables.push(...this.rooftop.interactables);
 
-    // Stylish Patio Umbrellas
-    for (const ux of [-4.5, 3.5]) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.8, 8), brass);
-      pole.position.set(ux, y0 + 1.4, 4.6);
-      this.group.add(pole);
-      const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.85, 0.65, 8), umbrellaMat);
-      canopy.position.set(ux, y0 + 2.85, 4.6);
-      this.group.add(canopy);
-    }
-
-    // Rooftop Sky Bar Counter
-    this.addBox(-11.5, -8.8, y0, y0 + 1.08, 2.0, 6.2, deckWood, true);
-    const barSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.2, 0.7),
-      new THREE.MeshBasicMaterial({
-        map: createSignTexture('SKY LOUNGE BAR', '#151b2a', '#ffe29c', '#f0c26b', 384, 96),
-      })
-    );
-    barSign.position.set(-10.1, y0 + 2.4, 4.1);
-    barSign.rotation.y = Math.PI / 2;
-    this.group.add(barSign);
-
-    // Warm Edison String Lights overhead
-    const glowTex = createGlowSpriteTexture();
-    const poleCoords = [
-      [-11.5, -5.5],
-      [7.5, -5.5],
-      [-11.5, 7.8],
-      [7.5, 7.8],
-    ];
-    for (const [px, pz] of poleCoords) {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.4, 8), brass);
-      p.position.set(px, y0 + 1.7, pz);
-      this.group.add(p);
-    }
-    for (let i = 0; i <= 10; i++) {
-      const t = i / 10;
-      const sx = THREE.MathUtils.lerp(-11.5, 7.5, t);
-      const sag = Math.sin(t * Math.PI) * 0.45;
-      for (const sz of [-5.5, 7.8]) {
-        const sp = new THREE.Sprite(
-          new THREE.SpriteMaterial({
-            map: glowTex,
-            color: '#ffd98c',
-            blending: THREE.AdditiveBlending,
-            transparent: true,
-            opacity: 0.6,
-            depthWrite: false,
-          })
-        );
-        sp.position.set(sx, y0 + 3.35 - sag, sz);
-        sp.scale.set(0.95, 0.95, 1);
-        this.group.add(sp);
-        this.rooftopStringSprites.push(sp);
-      }
-    }
-
-    // Potted rooftop palms
+    // Potted rooftop palms framing the deck corners
     for (const [px, pz] of [
       [-14.2, 8.2],
       [14.2, 8.2],
-      [8.2, -13.5],
+      [8.4, -13.6],
+      [-11.2, -13.6],
     ]) {
       this.addPottedPlant(px, y0, pz, 1.15);
     }
@@ -1485,15 +1359,12 @@ export class HotelBuilder {
       sd.collider.active = openAmt < 0.65;
     }
 
-    // 6. Nighttime glow intensity for hotel marquee & rooftop lights
+    // 6. Nighttime glow intensity for hotel marquee & rooftop lounge updates
     const glowBoost = THREE.MathUtils.lerp(0.45, 1.25, nightFactor);
     for (const m of this.marqueeGlowMats) {
       m.emissiveIntensity = glowBoost;
     }
-    const stringOpacity = THREE.MathUtils.lerp(0.32, 0.92, nightFactor);
-    for (const sp of this.rooftopStringSprites) {
-      (sp.material as THREE.SpriteMaterial).opacity = stringOpacity;
-    }
+    this.rooftop.update(dt, elapsed, playerPos, nightFactor);
   }
 
   public updateWater(
@@ -1504,8 +1375,6 @@ export class HotelBuilder {
     zenith: THREE.Color,
     nightFactor: number
   ): void {
-    if (this.poolWaterUniforms) {
-      updateWaterUniforms(this.poolWaterUniforms, elapsed, sunDir, sunColor, horizon, zenith, nightFactor);
-    }
+    this.rooftop.updateWater(elapsed, sunDir, sunColor, horizon, zenith, nightFactor);
   }
 }
