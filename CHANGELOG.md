@@ -2,17 +2,17 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.6 — 2026-12-18
+- **Fixed Suite 204 Swivel Desk Chair & Reading Armchair** ([src/game/suiteFurniture.ts](src/game/suiteFurniture.ts)):
+  - Replaced the broken Euler-rotated 5-star chair legs (which left a gap and splayed awkwardly) with a true **Y-rotated 5-star curved chrome base** where every spoke connects seamlessly into the central chrome hub and terminates in dual-wheel rubber casters flush with the oak floor.
+  - Added a pneumatic gas-lift column, under-seat tilt control plate, height lever, **curved chrome support spine** anchoring the backrest, dark walnut bentwood rear shell, 3-rib tufted reclined cognac leather backrest, and curved chrome loop armrests with padded leather caps.
+  - Refined the reading armchair near the panoramic window with a continuous sculpted wrap-around bolster tube back/arms and brass leg ferrules (replacing the hollow partial-cylinder shell).
+
 ## v0.0.5 — 2026-12-18
-- **Fixed Corridor Wayfinding Sign & Wall Sconce Overlap**:
-  - Moved the 2nd-floor corridor wall sconce off the center of the `← ELEVATOR | STAIRS TO LOBBY & ROOFTOP →` sign so sconces now symmetrically flank it on both sides (`x = 0.7` and `x = 6.1`).
-  - Upgraded all corridor wall sconces from boxy blocks to rounded brass backplates with frosted glowing glass cylinders.
-  - Mounted the corridor wayfinding sign on a beveled brass-framed plaque with a crisp wider canvas (`920×116`).
-- **Global Sign Text Auto-Fitting** ([src/game/textures.ts](src/game/textures.ts)):
-  - Updated `createSignTexture` to measure rendered text width via `ctx.measureText` and dynamically shrink font size (with `maxWidth` safety padding) so no sign in the hotel, elevator, or city shops ever clips or overflows its border.
+- Fixed corridor wayfinding sign & wall sconce overlap and added global `createSignTexture` text auto-fitting with safety margins.
 
 ## v0.0.4 — 2026-12-18
-- **Suite 204 Rounded & Sculpted Luxury Furniture Overhaul** ([src/game/suiteFurniture.ts](src/game/suiteFurniture.ts)):
-  - Rebuilt Suite 204 furniture with beveled `RoundedBoxGeometry`, `LatheGeometry`, curved `TubeGeometry`, and plump sculpted cushions (king bed with channel-tufted arched headboard, rounded nightstands & lathe lamps, digital alarm clock, cognac reading chair, round marble side table with vase, arched brass floor lamp, walnut work desk & swivel chair, credenza & live TV broadcast, curved bathroom vanity & vessel sink, pleated curtains, crown/baseboard molding, molded Suite 204 door, and ceramic potted plants).
+- Suite 204 rounded & sculpted luxury furniture overhaul and curved ceramic potted plants.
 
 ## v0.0.3 — 2026-12-18
 - Major realism overhaul: live `PMREMGenerator` sky IBL reflections, atmospheric scattering sky & sunset-lit clouds, subtle `UnrealBloomPass` post-processing, custom GLSL animated water shaders, full PBR bump/roughness maps, multi-lobe textured trees, clearcoat cars with headlight beams, and cast-iron streetlamps with warm ground light pools.

@@ -604,30 +604,133 @@ export function buildRoundedSuite204Furniture(
   domeShade.position.set(-0.08, 1.22, -0.58);
   deskGroup.add(domeShade);
 
-  // Sculpted Curved Ergonomic Desk Chair facing East toward the desk
+  // === DESIGNER MID-CENTURY SWIVEL DESK CHAIR (Connected 5-star caster base + curved spine + armrests) ===
   const dChair = new THREE.Group();
   dChair.position.set(4.85, y0, 6.45);
   dChair.rotation.y = Math.PI / 2 - 0.18;
   g.add(dChair);
 
-  const dSeat = new THREE.Mesh(new RoundedBoxGeometry(0.54, 0.1, 0.52, 4, 0.045), cognacLeatherMat);
-  dSeat.position.y = 0.48;
-  dChair.add(dSeat);
-  const dBack = new THREE.Mesh(new RoundedBoxGeometry(0.52, 0.44, 0.09, 4, 0.045), cognacLeatherMat);
-  dBack.position.set(0, 0.74, -0.24);
-  dBack.rotation.x = -0.14;
-  dChair.add(dBack);
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.36, 10), chromeMat);
-  stem.position.y = 0.28;
-  dChair.add(stem);
+  const casterMat = new THREE.MeshStandardMaterial({ color: '#1b1f26', roughness: 0.72, metalness: 0.15 });
+  const mechMat = new THREE.MeshStandardMaterial({ color: '#22262e', roughness: 0.45, metalness: 0.65 });
+
+  // Central chrome hub + pneumatic gas lift cylinder + under-seat tilt mechanism plate
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.06, 0.085, 20), chromeMat);
+  hub.position.y = 0.115;
+  dChair.add(hub);
+
+  const hubCap = new THREE.Mesh(new THREE.SphereGeometry(0.052, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), chromeMat);
+  hubCap.position.y = 0.155;
+  dChair.add(hubCap);
+
+  const stemLower = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.034, 0.14, 16), mechMat);
+  stemLower.position.y = 0.21;
+  dChair.add(stemLower);
+
+  const stemUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.2, 16), chromeMat);
+  stemUpper.position.y = 0.34;
+  dChair.add(stemUpper);
+
+  const underPlate = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.045, 0.28, 3, 0.014), mechMat);
+  underPlate.position.set(0, 0.42, -0.01);
+  dChair.add(underPlate);
+
+  // Height adjustment lever under right side of seat
+  const leverStem = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.16, 8), chromeMat);
+  leverStem.rotation.z = Math.PI / 2;
+  leverStem.position.set(0.18, 0.415, 0.04);
+  dChair.add(leverStem);
+  const leverKnob = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.018, 0.032, 2, 0.007), mechMat);
+  leverKnob.position.set(0.26, 0.415, 0.04);
+  dChair.add(leverKnob);
+
+  // Clean 5-star base using per-spoke Y rotation (every spoke joins cleanly inside central hub!)
+  const spokeCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.118, 0.032),
+    new THREE.Vector3(0, 0.106, 0.16),
+    new THREE.Vector3(0, 0.068, 0.285),
+  ]);
+  const spokeGeo = new THREE.TubeGeometry(spokeCurve, 14, 0.017, 10, false);
+  const casterWheelGeo = new THREE.CylinderGeometry(0.026, 0.026, 0.032, 14);
+  casterWheelGeo.rotateZ(Math.PI / 2);
+
   for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.014, 0.32, 8), chromeMat);
-    leg.position.set(Math.sin(a) * 0.16, 0.08, Math.cos(a) * 0.16);
-    leg.rotation.z = -Math.sin(a) * 1.32;
-    leg.rotation.x = Math.cos(a) * 1.32;
-    dChair.add(leg);
+    const legGroup = new THREE.Group();
+    legGroup.rotation.y = (i / 5) * Math.PI * 2;
+    dChair.add(legGroup);
+
+    const spoke = new THREE.Mesh(spokeGeo, chromeMat);
+    legGroup.add(spoke);
+
+    const casterStem = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.042, 10), chromeMat);
+    casterStem.position.set(0, 0.048, 0.285);
+    legGroup.add(casterStem);
+
+    const casterHood = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.028, 12), mechMat);
+    casterHood.position.set(0, 0.035, 0.285);
+    legGroup.add(casterHood);
+
+    const wheel = new THREE.Mesh(casterWheelGeo, casterMat);
+    wheel.position.set(0, 0.026, 0.285);
+    legGroup.add(wheel);
   }
+
+  // Ergonomic Rounded Seat Cushion (with front waterfall edge & subtle walnut bottom shell)
+  const seatPan = new THREE.Mesh(new RoundedBoxGeometry(0.54, 0.045, 0.5, 4, 0.02), darkWalnutMat);
+  seatPan.position.set(0, 0.452, 0.01);
+  dChair.add(seatPan);
+
+  const dSeat = new THREE.Mesh(new RoundedBoxGeometry(0.52, 0.085, 0.49, 5, 0.038), cognacLeatherMat);
+  dSeat.position.set(0, 0.505, 0.015);
+  dSeat.castShadow = true;
+  dChair.add(dSeat);
+
+  // Curved Chrome Support Spine joining under-seat plate solidly into rear of backrest
+  const spineCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.42, -0.06),
+    new THREE.Vector3(0, 0.42, -0.29),
+    new THREE.Vector3(0, 0.52, -0.34),
+    new THREE.Vector3(0, 0.72, -0.31),
+  ]);
+  dChair.add(new THREE.Mesh(new THREE.TubeGeometry(spineCurve, 22, 0.022, 12, false), chromeMat));
+
+  const spineBracket = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.08, 0.035, 3, 0.012), chromeMat);
+  spineBracket.position.set(0, 0.72, -0.305);
+  spineBracket.rotation.x = -0.14;
+  dChair.add(spineBracket);
+
+  // Sculpted Bentwood Rear Shell + Tufted Reclined Cognac Backrest Cushion
+  const backAssembly = new THREE.Group();
+  backAssembly.position.set(0, 0.75, -0.255);
+  backAssembly.rotation.x = -0.14;
+  dChair.add(backAssembly);
+
+  const backWood = new THREE.Mesh(new RoundedBoxGeometry(0.5, 0.42, 0.042, 4, 0.02), darkWalnutMat);
+  backWood.position.set(0, 0, -0.026);
+  backAssembly.add(backWood);
+
+  for (let r = 0; r < 3; r++) {
+    const ry = -0.125 + r * 0.125;
+    const rib = new THREE.Mesh(new RoundedBoxGeometry(0.48, 0.12, 0.072, 4, 0.034), cognacLeatherMat);
+    rib.position.set(0, ry, 0.012);
+    backAssembly.add(rib);
+  }
+
+  // Curved Chrome Loop Armrests with Padded Cognac Leather Caps
+  for (const side of [-1, 1]) {
+    const armCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.23, 0.46, 0.05),
+      new THREE.Vector3(side * 0.31, 0.49, 0.05),
+      new THREE.Vector3(side * 0.31, 0.67, 0.04),
+      new THREE.Vector3(side * 0.31, 0.67, -0.18),
+      new THREE.Vector3(side * 0.25, 0.66, -0.25),
+    ]);
+    dChair.add(new THREE.Mesh(new THREE.TubeGeometry(armCurve, 22, 0.013, 10, false), chromeMat));
+
+    const armPad = new THREE.Mesh(new RoundedBoxGeometry(0.068, 0.028, 0.24, 3, 0.012), cognacLeatherMat);
+    armPad.position.set(side * 0.31, 0.688, -0.065);
+    dChair.add(armPad);
+  }
+
   addCol(5.42, 6.32, y0, y0 + 0.88, 5.38, 7.82);
 
   // === ROUNDED BOUCLÉ READING ARMCHAIR, ROUND MARBLE TABLE, CERAMIC VASE & ARCHED FLOOR LAMP ===
@@ -636,28 +739,47 @@ export function buildRoundedSuite204Furniture(
   chairGroup.rotation.y = 0.55;
   g.add(chairGroup);
 
-  // Tapered angled walnut legs
-  for (const lx of [-0.34, 0.34]) {
-    for (const lz of [-0.32, 0.32]) {
+  // Tapered angled walnut legs with brass feet
+  for (const lx of [-0.32, 0.32]) {
+    for (const lz of [-0.3, 0.3]) {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.02, 0.28, 10), walnutMat);
       leg.position.set(lx, 0.14, lz);
-      leg.rotation.z = -lx * 0.25;
+      leg.rotation.z = -lx * 0.22;
       chairGroup.add(leg);
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.02, 0.05, 10), brassMat);
+      foot.position.set(lx - Math.sign(lx) * 0.008, 0.025, lz);
+      chairGroup.add(foot);
     }
   }
-  // Plush curved wrap-around seat & armrests
-  const seatCushion = new THREE.Mesh(new RoundedBoxGeometry(0.86, 0.2, 0.82, 5, 0.09), cognacLeatherMat);
-  seatCushion.position.set(0, 0.36, 0.02);
+  // Plush curved seat & wrap-around rounded backrest + sculpted armrests
+  const seatCushion = new THREE.Mesh(new RoundedBoxGeometry(0.84, 0.2, 0.78, 5, 0.085), cognacLeatherMat);
+  seatCushion.position.set(0, 0.36, 0.03);
   chairGroup.add(seatCushion);
-  const backShell = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.49, 0.44, 0.58, 20, 1, false, Math.PI * 0.45, Math.PI * 1.1),
-    cognacLeatherMat
-  );
-  backShell.position.set(0, 0.66, -0.02);
-  chairGroup.add(backShell);
-  const backPillow = new THREE.Mesh(makeRoundedPillGeo(0.68, 0.46, 0.18), boucleMat);
+
+  const armBackCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.4, 0.56, 0.28),
+    new THREE.Vector3(-0.42, 0.64, -0.05),
+    new THREE.Vector3(-0.3, 0.74, -0.34),
+    new THREE.Vector3(0, 0.78, -0.38),
+    new THREE.Vector3(0.3, 0.74, -0.34),
+    new THREE.Vector3(0.42, 0.64, -0.05),
+    new THREE.Vector3(0.4, 0.56, 0.28),
+  ]);
+  chairGroup.add(new THREE.Mesh(new THREE.TubeGeometry(armBackCurve, 32, 0.105, 14, false), cognacLeatherMat));
+
+  const lowerBack = new THREE.Mesh(new RoundedBoxGeometry(0.76, 0.42, 0.15, 5, 0.07), cognacLeatherMat);
+  lowerBack.position.set(0, 0.55, -0.34);
+  chairGroup.add(lowerBack);
+
+  for (const sx of [-0.41, 0.41]) {
+    const sidePanel = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.3, 0.62, 4, 0.065), cognacLeatherMat);
+    sidePanel.position.set(sx, 0.44, 0.02);
+    chairGroup.add(sidePanel);
+  }
+
+  const backPillow = new THREE.Mesh(makeRoundedPillGeo(0.66, 0.46, 0.18), boucleMat);
   backPillow.position.set(0, 0.62, -0.2);
-  backPillow.rotation.x = -0.24;
+  backPillow.rotation.x = -0.22;
   chairGroup.add(backPillow);
   addCol(-5.15, -3.95, y0, y0 + 1.0, 6.95, 8.15);
 
