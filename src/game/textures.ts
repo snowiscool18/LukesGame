@@ -531,22 +531,41 @@ export function createSignTexture(
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, width, height);
 
+  const borderPad = Math.max(4, Math.min(8, Math.round(height * 0.055)));
+  const lineW = Math.max(3, Math.min(6, Math.round(height * 0.045)));
   ctx.strokeStyle = borderColor;
-  ctx.lineWidth = 6;
-  ctx.strokeRect(6, 6, width - 12, height - 12);
+  ctx.lineWidth = lineW;
+  ctx.strokeRect(
+    borderPad,
+    borderPad,
+    width - borderPad * 2,
+    height - borderPad * 2
+  );
 
   ctx.fillStyle = fgColor;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
+  const maxTextW = Math.max(24, width - (borderPad + lineW) * 2 - Math.max(20, width * 0.07));
+  const fitFont = (label: string, targetPx: number, weight: string): number => {
+    let size = targetPx;
+    ctx.font = `${weight} ${size}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    const measured = ctx.measureText(label).width;
+    if (measured > maxTextW) {
+      size = Math.max(10, Math.floor(size * (maxTextW / measured)));
+      ctx.font = `${weight} ${size}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    }
+    return size;
+  };
+
   const mainFontSize = subtext ? Math.floor(height * 0.36) : Math.floor(height * 0.44);
-  ctx.font = `700 ${mainFontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-  ctx.fillText(text, width / 2, subtext ? height * 0.4 : height * 0.52);
+  fitFont(text, mainFontSize, '700');
+  ctx.fillText(text, width / 2, subtext ? height * 0.4 : height * 0.51, maxTextW);
 
   if (subtext) {
     ctx.fillStyle = borderColor;
-    ctx.font = `600 ${Math.floor(height * 0.19)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-    ctx.fillText(subtext, width / 2, height * 0.74);
+    fitFont(subtext, Math.floor(height * 0.19), '600');
+    ctx.fillText(subtext, width / 2, height * 0.74, maxTextW);
   }
 
   const tex = new THREE.CanvasTexture(c);

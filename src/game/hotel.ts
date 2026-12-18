@@ -787,13 +787,29 @@ export class HotelBuilder {
       });
     }
 
-    // Warm Corridor Wall Sconces + Corridor Point Lights
-    const sconceMat = new THREE.MeshBasicMaterial({ color: '#ffebb8' });
+    // Warm Corridor Wall Sconces (flanking the wayfinding sign cleanly — never overlapping!)
+    const sconceGlassMat = new THREE.MeshStandardMaterial({
+      color: '#fff4da',
+      emissive: new THREE.Color('#ffd38a'),
+      emissiveIntensity: 0.9,
+      roughness: 0.35,
+    });
     const glowTex = createGlowSpriteTexture();
-    for (const sx of [-9.5, -3.5, 3.4, 9.2]) {
-      const sconce = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.36, 0.14), sconceMat);
-      sconce.position.set(sx, y0 + 2.55, -3.88);
-      this.group.add(sconce);
+    for (const sx of [-9.5, -3.5, 0.87, 5.93, 9.2]) {
+      const backplate = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.085, 0.085, 0.04, 16),
+        brass
+      );
+      backplate.rotation.x = Math.PI / 2;
+      backplate.position.set(sx, y0 + 1.95, -3.93);
+      this.group.add(backplate);
+
+      const glassShade = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.052, 0.044, 0.28, 14),
+        sconceGlassMat
+      );
+      glassShade.position.set(sx, y0 + 2.02, -3.84);
+      this.group.add(glassShade);
 
       const halo = new THREE.Sprite(
         new THREE.SpriteMaterial({
@@ -801,12 +817,12 @@ export class HotelBuilder {
           color: '#ffd994',
           blending: THREE.AdditiveBlending,
           transparent: true,
-          opacity: 0.45,
+          opacity: 0.34,
           depthWrite: false,
         })
       );
-      halo.position.set(sx, y0 + 2.55, -3.72);
-      halo.scale.set(1.6, 1.6, 1);
+      halo.position.set(sx, y0 + 2.02, -3.72);
+      halo.scale.set(1.15, 1.15, 1);
       this.group.add(halo);
     }
 
@@ -818,20 +834,27 @@ export class HotelBuilder {
     hallLight2.position.set(7.5, y0 + 3.4, -1.7);
     this.group.add(hallLight2);
 
-    // Crystal-clear wayfinding sign right across from Suite 204 door!
+    // Crystal-clear wayfinding sign right across from Suite 204 door on a beveled brass plaque!
+    const wayfindFrame = new THREE.Mesh(
+      new RoundedBoxGeometry(4.64, 0.72, 0.06, 3, 0.025),
+      brass
+    );
+    wayfindFrame.position.set(3.4, y0 + 2.86, -3.92);
+    this.group.add(wayfindFrame);
+
     const wayfindTex = createSignTexture(
       '← ELEVATOR  |  STAIRS TO LOBBY & ROOFTOP →',
       '#141a28',
       '#ffe5a8',
       '#d8b062',
-      640,
-      96
+      920,
+      116
     );
     const wayfind = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.4, 0.66),
+      new THREE.PlaneGeometry(4.5, 0.58),
       new THREE.MeshBasicMaterial({ map: wayfindTex })
     );
-    wayfind.position.set(3.4, y0 + 2.85, -3.9);
+    wayfind.position.set(3.4, y0 + 2.86, -3.885);
     this.group.add(wayfind);
 
     // Signs right at the Stairwell entrance on Floor 2
