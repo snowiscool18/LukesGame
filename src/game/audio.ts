@@ -267,4 +267,44 @@ export class SoundEngine {
       });
     });
   }
+
+  public playShopBell(): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const notes = [1318.5, 1760.0];
+    notes.forEach((freq, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t = now + i * 0.085;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.085, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.45);
+    });
+  }
+
+  public playArcadeBleep(jazz = false): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const notes = jazz ? [293.66, 349.23, 440.0, 523.25, 659.25] : [440, 554.37, 659.25, 880, 1174.66];
+    notes.forEach((freq, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t = now + i * (jazz ? 0.12 : 0.065);
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = jazz ? 'triangle' : 'square';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(jazz ? 0.08 : 0.045, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + (jazz ? 0.45 : 0.08));
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + (jazz ? 0.48 : 0.09));
+    });
+  }
 }

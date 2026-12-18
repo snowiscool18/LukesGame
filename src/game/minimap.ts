@@ -1,14 +1,21 @@
 import { BuildingFootprint, MinimapVehicle } from './types';
+import { ShopZoneBounds } from './shops';
 
 export class MinimapRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly footprints: BuildingFootprint[];
+  private readonly shops: ShopZoneBounds[];
 
-  constructor(canvas: HTMLCanvasElement, footprints: BuildingFootprint[]) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    footprints: BuildingFootprint[],
+    shops: ShopZoneBounds[] = []
+  ) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d')!;
     this.footprints = footprints;
+    this.shops = shops;
   }
 
   public render(
@@ -63,6 +70,30 @@ export class MinimapRenderer {
         (b.maxX - b.minX) * scale,
         (b.maxZ - b.minZ) * scale
       );
+    }
+
+    // Enterable shop spaces & doorway pins
+    for (let i = 0; i < this.shops.length; i++) {
+      const s = this.shops[i];
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillRect(
+        toScreenX(s.minX),
+        toScreenY(s.minZ),
+        (s.maxX - s.minX) * scale,
+        (s.maxZ - s.minZ) * scale
+      );
+      ctx.strokeStyle = s.mapColor;
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(
+        toScreenX(s.minX),
+        toScreenY(s.minZ),
+        (s.maxX - s.minX) * scale,
+        (s.maxZ - s.minZ) * scale
+      );
+      ctx.fillStyle = s.mapColor;
+      ctx.beginPath();
+      ctx.arc(toScreenX(s.doorX), toScreenY(s.doorZ), 2.5, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // The Grand Meridian Hotel (highlighted in gold!)

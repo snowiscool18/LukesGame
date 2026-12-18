@@ -183,6 +183,9 @@ body,
 .dot-hotel {
   background: var(--gold);
 }
+.dot-shop {
+  background: #ff70a6;
+}
 .dot-park {
   background: var(--accent-green);
 }

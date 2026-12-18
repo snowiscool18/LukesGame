@@ -16,6 +16,7 @@ import {
   createWaterBoardwalkTexture,
 } from './textures';
 import { SoundEngine } from './audio';
+import { ShopsBuilder } from './shops';
 
 interface Vehicle {
   group: THREE.Group;
@@ -54,6 +55,7 @@ interface FountainDrop {
 export interface CityCallbacks {
   onShowToast: (speaker: string, text: string) => void;
   onSitBench: (eyePos: THREE.Vector3, returnPos: THREE.Vector3, yaw: number) => void;
+  onSpeedBoost: (seconds: number, label: string, detail: string) => void;
 }
 
 export class CityBuilder {
@@ -62,6 +64,7 @@ export class CityBuilder {
   public readonly interactables: Interactable[] = [];
   public readonly buildingFootprints: BuildingFootprint[] = [];
   public readonly fountainCenter = new THREE.Vector3(0, 0, 55);
+  public readonly shops: ShopsBuilder;
 
   private readonly vehicles: Vehicle[] = [];
   private readonly pedestrians: Pedestrian[] = [];
@@ -87,6 +90,12 @@ export class CityBuilder {
     this.sound = sound;
     this.callbacks = callbacks;
 
+    this.shops = new ShopsBuilder(sound, {
+      onShowToast: callbacks.onShowToast,
+      onSitSeat: callbacks.onSitBench,
+      onSpeedBoost: callbacks.onSpeedBoost,
+    });
+
     this.buildGroundAndStreets();
     this.buildHotelPlazasAndTaxi();
     this.buildCentralPark();
@@ -96,6 +105,10 @@ export class CityBuilder {
     this.buildStreetFurnitureAndLights();
     this.buildTraffic();
     this.buildPedestrians();
+
+    this.group.add(this.shops.group);
+    this.colliders.push(...this.shops.colliders);
+    this.interactables.push(...this.shops.interactables);
 
     scene.add(this.group);
   }
@@ -468,12 +481,13 @@ export class CityBuilder {
       h: number,
       seed: number,
       setback = false,
-      spire = false
+      spire = false,
+      baseY = 0
     ) => {
       const pal = palettes[seed % palettes.length];
       const pair = createBuildingFacadeTextures(pal.base, pal.win, seed, pal.style);
       const texRepX = Math.max(1, Math.round(w / 10));
-      const texRepY = Math.max(1, Math.round(h / 12));
+      const texRepY = Math.max(1, Math.round((h - baseY) / 12));
 
       const mapClone = pair.map.clone();
       mapClone.needsUpdate = true;
@@ -494,19 +508,20 @@ export class CityBuilder {
       this.buildingMats.push(sideMat);
 
       const mats = [sideMat, sideMat, roofMat, roofMat, sideMat, sideMat];
-      const baseH = setback ? h * 0.68 : h;
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, baseH, d), mats);
-      mesh.position.set(cx, baseH / 2, cz);
+      const baseTop = setback ? h * 0.68 : h;
+      const lowerH = Math.max(2, baseTop - baseY);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, lowerH, d), mats);
+      mesh.position.set(cx, baseY + lowerH / 2, cz);
       mesh.castShadow = h < 60;
       mesh.receiveShadow = true;
       this.group.add(mesh);
 
       if (setback) {
-        const upperH = h - baseH;
+        const upperH = h - baseTop;
         const uw = w * 0.68;
         const ud = d * 0.68;
         const upper = new THREE.Mesh(new THREE.BoxGeometry(uw, upperH, ud), mats);
-        upper.position.set(cx, baseH + upperH / 2, cz);
+        upper.position.set(cx, baseTop + upperH / 2, cz);
         this.group.add(upper);
       }
 
@@ -542,7 +557,7 @@ export class CityBuilder {
         this.group.add(mech);
       }
 
-      this.addSolid(cx - w / 2, cx + w / 2, 0, h, cz - d / 2, cz + d / 2);
+      this.addSolid(cx - w / 2, cx + w / 2, baseY, h, cz - d / 2, cz + d / 2);
       this.buildingFootprints.push({
         minX: cx - w / 2,
         maxX: cx + w / 2,
@@ -553,24 +568,33 @@ export class CityBuilder {
     };
 
     // === ICONIC DOWNTOWN BLOCKS ===
-    // Block (-1, 0): West of Hotel (Financial Towers)
-    createBuilding(-52, -3, 18, 22, 62, 1, true, true);
+    // Block (-1, 0): West of Hotel (Ground floor = Aurelia Mart 24/7!)
+    createBuilding(-52, -3, 18, 22, 62, 1, true, true, 4.5);
     createBuilding(-73, -4, 17, 20, 44, 2, false, false);
 
-    // Block (+1, 0): East of Hotel (Corporate Glass Towers)
-    createBuilding(52, -3, 18, 22, 56, 3, true, false);
+    // Block (+1, 0): East of Hotel (Ground floor = Galleria Boutique!)
+    createBuilding(52, -3, 18, 22, 56, 3, true, false, 4.5);
     createBuilding(73, -4, 17, 20, 68, 5, true, true);
 
-    // Block (-1, +1): Arts & Cafe Quarter (West of Central Park!)
-    createBuilding(-52, 44, 18, 18, 28, 4, false, false);
+    // Rear ground-floor structural cores behind Aurelia Mart & Galleria Boutique (Z ∈ [-14, -6])
+    const coreMat = new THREE.MeshStandardMaterial({ color: '#525b68', roughness: 0.75 });
+    for (const coreX of [-52, 52]) {
+      const core = new THREE.Mesh(new THREE.BoxGeometry(18, 4.5, 8.1), coreMat);
+      core.position.set(coreX, 2.25, -10.0);
+      this.group.add(core);
+      this.addSolid(coreX - 9, coreX + 9, 0, 4.5, -14.0, -5.95);
+    }
+
+    // Block (-1, +1): Arts & Cafe Quarter (Ground floors = Aurelia Bakery, Luna Coffee, Metro Books!)
+    createBuilding(-52, 44, 18, 18, 28, 4, false, false, 4.5);
     createBuilding(-73, 44, 18, 18, 48, 0, true, false);
-    createBuilding(-52, 67, 18, 19, 34, 6, false, false);
+    createBuilding(-52, 67, 18, 19, 34, 6, false, false, 4.5);
     createBuilding(-73, 67, 18, 19, 58, 1, true, true);
 
-    // Block (+1, +1): Neon Midtown & Arcade Plaza (East of Central Park!)
-    createBuilding(52, 44, 18, 18, 32, 2, false, false);
+    // Block (+1, +1): Neon Midtown & Arcade Plaza (Ground floors = Starlight Cinema, Apex Arcade, Midnight Ramen!)
+    createBuilding(52, 44, 18, 18, 32, 2, false, false, 4.5);
     createBuilding(73, 44, 18, 18, 64, 0, true, true);
-    createBuilding(52, 67, 18, 19, 42, 5, false, false);
+    createBuilding(52, 67, 18, 19, 42, 5, false, false, 4.5);
     createBuilding(73, 67, 18, 19, 52, 3, true, false);
 
     // Block (0, +2): South of Central Park — ICONIC AURELIA SPIRE (centerpiece view from your hotel bed!)
@@ -600,144 +624,9 @@ export class CityBuilder {
       createBuilding(136, oz, 16, 18, 30 + ((idx * 11) % 32), idx + 40, false, false);
     });
 
-    // === VIBRANT GROUND-FLOOR STOREFRONTS, AWNINGS & NEON SIGNS ===
-    const addStorefront = (
-      x: number,
-      z: number,
-      rotY: number,
-      name: string,
-      bg: string,
-      fg: string,
-      accent: string,
-      awningHex: string,
-      toastText?: string
-    ) => {
-      const sf = new THREE.Group();
-      sf.position.set(x, 0, z);
-      sf.rotation.y = rotY;
-
-      // Glowing shop window
-      const winMat = new THREE.MeshStandardMaterial({
-        color: '#ffe8bd',
-        emissive: new THREE.Color('#ffcf82'),
-        emissiveIntensity: 0.45,
-        roughness: 0.2,
-      });
-      this.neonSignMats.push(winMat);
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 3.1), winMat);
-      win.position.set(0, 1.85, 0.14);
-      sf.add(win);
-
-      // Slanted fabric awning
-      const awning = new THREE.Mesh(
-        new THREE.BoxGeometry(7.8, 0.2, 1.8),
-        new THREE.MeshStandardMaterial({ color: awningHex, roughness: 0.8 })
-      );
-      awning.position.set(0, 3.55, 0.9);
-      awning.rotation.x = 0.25;
-      sf.add(awning);
-
-      // Glowing Signboard
-      const signTex = createSignTexture(name, bg, fg, accent, 512, 110);
-      const signMat = new THREE.MeshStandardMaterial({
-        map: signTex,
-        emissive: new THREE.Color(fg),
-        emissiveMap: signTex,
-        emissiveIntensity: 0.65,
-      });
-      this.neonSignMats.push(signMat);
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 1.15), signMat);
-      sign.position.set(0, 4.45, 0.2);
-      sf.add(sign);
-
-      this.group.add(sf);
-
-      if (toastText) {
-        const worldPos = new THREE.Vector3(x, 1.6, z);
-        this.interactables.push({
-          id: `shop-${name}`,
-          label: () => `Window Shop at ${name}`,
-          position: worldPos,
-          radius: 4.5,
-          onInteract: () => {
-            this.sound.playSwitch();
-            this.callbacks.onShowToast(name, toastText);
-          },
-        });
-      }
-    };
-
-    // Storefronts facing Central Park & Meridian Avenue!
-    addStorefront(
-      -42.9,
-      44,
-      Math.PI / 2,
-      'LUNA COFFEE ROASTERS',
-      '#1d1512',
-      '#ffdfa3',
-      '#e3a857',
-      '#305447',
-      'The aroma of freshly roasted espresso and warm croissants drifts onto the sidewalk.'
-    );
-    addStorefront(
-      -42.9,
-      67,
-      Math.PI / 2,
-      'METRO BOOKS & VINYL',
-      '#142038',
-      '#f5e9cf',
-      '#f0c26b',
-      '#8f2d38',
-      'Rows of travel guides, architecture monographs, and classic jazz records fill the window.'
-    );
-    addStorefront(
-      42.9,
-      44,
-      -Math.PI / 2,
-      'APEX ARCADE',
-      '#180e29',
-      '#6cf5ff',
-      '#ff63c8',
-      '#392263',
-      'Synth beats and glowing cabinet reflections spill out from Aurelia’s favorite retro arcade.'
-    );
-    addStorefront(
-      42.9,
-      67,
-      -Math.PI / 2,
-      'MIDNIGHT RAMEN',
-      '#240d0e',
-      '#ffb963',
-      '#ff5252',
-      '#992828',
-      'Steaming bowls of tonkotsu ramen and warm lantern light welcome late-night city walkers.'
-    );
-    addStorefront(
-      52,
-      34.9,
-      Math.PI,
-      'STARLIGHT CINEMA',
-      '#1b1326',
-      '#ffe58c',
-      '#ff70a6',
-      '#782040',
-      'Now Showing: "Midnight Over Aurelia" — Evening screenings on the half hour.'
-    );
-    addStorefront(
-      -52,
-      34.9,
-      Math.PI,
-      'AURELIA BAKERY',
-      '#241b17',
-      '#ffe6c7',
-      '#f2b36b',
-      '#c96f4b',
-      'Golden brioche, berry tarts, and sourdough loaves cooling right behind the glass.'
-    );
-
-    // Outdoor Bistro Tables outside Luna Coffee
+    // Outdoor Bistro Tables flanking Luna Coffee's walk-in entrance (clear of doorway Z ∈ [45.8, 49.4])
     const tableMat = new THREE.MeshStandardMaterial({ color: '#ebe6de', roughness: 0.5 });
-    for (const tz of [41, 45, 49]) {
+    for (const tz of [43.6, 51.4]) {
       const t = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.08, 14), tableMat);
       t.position.set(-40.2, 0.78, tz);
       this.group.add(t);
@@ -983,7 +872,8 @@ export class CityBuilder {
     }
 
     // Sidewalk trees along Meridian Avenue & Harbor Blvd
-    for (const tx of [-72, -52, 52, 72]) {
+    // Sidewalk trees along Meridian Avenue & Harbor Blvd (framing shop fronts)
+    for (const tx of [-74, -62, 62, 74]) {
       this.addStylizedTree(tx, 0, 12.6, 0.9);
       this.addStylizedTree(tx, 0, 29.6, 0.9);
       this.addStylizedTree(tx, 0, 160.2, 0.95);
@@ -1481,5 +1371,8 @@ export class CityBuilder {
       p.leftArm.rotation.x = -swing * 0.7;
       p.rightArm.rotation.x = swing * 0.7;
     }
+
+    // 7. Walk-in Downtown Shops (automatic sliding doors, NPCs, neon, pooled interior light)
+    this.shops.update(dt, elapsed, playerPos, nightFactor);
   }
 }

@@ -38,6 +38,7 @@ export class WorldEngine {
     { id: 'suite-204', title: 'Wake up in Suite 204', unlocked: false },
     { id: 'lobby', title: 'Visit The Grand Meridian Lobby', unlocked: false },
     { id: 'city-street', title: 'Step outside into Aurelia City', unlocked: false },
+    { id: 'downtown-shop', title: 'Step inside one of Aurelia’s 8 downtown shops', unlocked: false },
     { id: 'central-park', title: 'Explore Central Meridian Park Fountain', unlocked: false },
     { id: 'harbor-pier', title: 'Walk out onto Aurelia Harbor Pier', unlocked: false },
     { id: 'rooftop', title: 'Watch the skyline from the Rooftop Lounge', unlocked: false },
@@ -136,13 +137,21 @@ export class WorldEngine {
       onShowToast: (speaker, text) => this.showToast(speaker, text),
       onSitBench: (eyePos, retPos, yaw) => {
         this.player.sitAt(eyePos, retPos, yaw);
-        this.showToast('Taking a Break', 'Enjoying the city view. Press SPACE or move to stand up.');
+        this.showToast('Taking a Break', 'Enjoying the view. Press SPACE or move to stand up.');
+      },
+      onSpeedBoost: (seconds, label, detail) => {
+        this.player.coffeeBoostTimer = Math.max(this.player.coffeeBoostTimer, seconds);
+        this.showToast(label, detail);
       },
     });
 
     this.allColliders = [...this.hotel.colliders, ...this.city.colliders];
     this.allInteractables = [...this.hotel.interactables, ...this.city.interactables];
-    this.minimap = new MinimapRenderer(this.dom.minimapCanvas, this.city.buildingFootprints);
+    this.minimap = new MinimapRenderer(
+      this.dom.minimapCanvas,
+      this.city.buildingFootprints,
+      this.city.shops.shopZones
+    );
 
     this.bindUI();
     this.renderDiscoveryList();
@@ -369,6 +378,20 @@ export class WorldEngine {
         floorLabel: 'Floor 1 (Lobby)',
         indoor: true,
         discoveryId: 'lobby',
+      };
+    }
+
+    // Inside any of Aurelia's 8 walk-in downtown shops!
+    const shopZone = this.city.shops.detectShopZone(pos);
+    if (shopZone) {
+      return {
+        id: `shop-${shopZone.id}`,
+        name: shopZone.name,
+        kicker: shopZone.kicker,
+        subtitle: shopZone.subtitle,
+        floorLabel: 'Inside Shop',
+        indoor: true,
+        discoveryId: 'downtown-shop',
       };
     }
 
