@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The Grand Meridian — 3D Hotel &amp; City</title>
+  </head>
+  <body>
+    <div id="game-root">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Morning eyelid vignette overlay when waking up -->
+      <div id="eyelid-overlay" class="eyelid-overlay"></div>
+
+      <!-- Top-left Zone & Clock HUD -->
+      <div id="hud-top-left" class="hud-panel hud-top-left hidden">
+        <div class="zone-row">
+          <span class="zone-dot"></span>
+          <span id="hud-zone">Suite 204</span>
+          <span class="zone-divider">•</span>
+          <span id="hud-floor">Floor 2</span>
+        </div>
+        <div class="meta-row">
+          <span id="hud-time">08:15 AM</span>
+          <span class="zone-divider">•</span>
+          <span id="hud-period">Morning</span>
+          <span class="zone-divider">•</span>
+          <span id="hud-discoveries">Discovered 1 / 6</span>
+          <span class="zone-divider">•</span>
+          <span class="version-pill" data-version>v0.0.1</span>
+        </div>
+      </div>
+
+      <!-- Top-right Minimap -->
+      <div id="minimap-wrap" class="hud-panel minimap-wrap hidden">
+        <div class="minimap-header">
+          <span>AURELIA MAP</span>
+          <span class="minimap-key">TAB</span>
+        </div>
+        <canvas id="minimap-canvas" width="180" height="180"></canvas>
+        <div class="minimap-legend">
+          <span><i class="dot-hotel"></i>Hotel</span>
+          <span><i class="dot-park"></i>Park</span>
+          <span><i class="dot-pier"></i>Harbor</span>
+        </div>
+      </div>
+
+      <!-- Center Zone Transition Banner -->
+      <div id="zone-banner" class="zone-banner">
+        <div id="zone-banner-kicker" class="zone-banner-kicker">THE GRAND MERIDIAN</div>
+        <div id="zone-banner-title" class="zone-banner-title">Suite 204</div>
+        <div id="zone-banner-sub" class="zone-banner-sub">Your corner suite overlooking downtown Aurelia</div>
+      </div>
+
+      <!-- Center Crosshair -->
+      <div id="crosshair" class="crosshair hidden">
+        <div class="crosshair-dot"></div>
+      </div>
+
+      <!-- Interaction Prompt Pill -->
+      <div id="interact-prompt" class="interact-prompt hidden">
+        <kbd id="interact-key">E</kbd>
+        <span id="interact-label">Get Out of Bed</span>
+      </div>
+
+      <!-- Elevator Floor Picker (shown when inside elevator) -->
+      <div id="elevator-hud" class="hud-panel elevator-hud hidden">
+        <div class="elevator-title">ELEVATOR — SELECT FLOOR</div>
+        <div class="elevator-buttons">
+          <button class="elev-btn" data-floor="1"><kbd>1</kbd> Lobby &amp; Street Exit</button>
+          <button class="elev-btn" data-floor="2"><kbd>2</kbd> Suites (Room 204)</button>
+          <button class="elev-btn" data-floor="3"><kbd>3</kbd> Rooftop Sky Lounge</button>
+        </div>
+      </div>
+
+      <!-- NPC / Toast Speech Banner -->
+      <div id="toast-banner" class="toast-banner hidden">
+        <div id="toast-speaker" class="toast-speaker">Concierge</div>
+        <div id="toast-text" class="toast-text"></div>
+      </div>
+
+      <!-- Bottom-left Controls Hint Bar -->
+      <div id="controls-bar" class="controls-bar hidden">
+        <span><kbd>WASD</kbd> Move</span>
+        <span><kbd>Shift</kbd> Sprint</span>
+        <span><kbd>Space</kbd> Jump</span>
+        <span><kbd>E</kbd> Interact</span>
+        <span><kbd>T</kbd> Time</span>
+        <span><kbd>M</kbd> Audio</span>
+        <span><kbd>H</kbd> Menu</span>
+      </div>
+
+      <!-- Wake-Up / Title Overlay (live 3D room visible behind!) -->
+      <div id="title-overlay" class="title-overlay">
+        <div class="title-card">
+          <div class="title-eyebrow">
+            SUITE 204 • AURELIA CITY • <span class="version-pill" data-version>v0.0.1</span>
+          </div>
+          <h1 class="title-heading">The Grand Meridian</h1>
+          <p class="title-desc">
+            You wake up in your hotel bed overlooking a sprawling 3D metropolis.
+            Explore your suite, take the elevator or grand stairs down to the lobby,
+            and step outside into the living city.
+          </p>
+          <div class="title-actions">
+            <button id="btn-wake-up" class="btn-primary">
+              <span>Wake Up &amp; Get Out of Bed</span>
+              <kbd>SPACE</kbd>
+            </button>
+            <button id="btn-look-bed" class="btn-secondary">
+              Look Around from Bed
+            </button>
+          </div>
+          <div class="title-controls-grid">
+            <div><kbd>WASD</kbd> Walk</div>
+            <div><kbd>Mouse</kbd> Look Around</div>
+            <div><kbd>E</kbd> Doors, Elevator &amp; Objects</div>
+            <div><kbd>T</kbd> Cycle Morning / Sunset / Night</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause / Options Modal -->
+      <div id="pause-overlay" class="pause-overlay hidden">
+        <div class="pause-card">
+          <div class="pause-header">
+            <div>
+              <div class="title-eyebrow">PAUSED • <span class="version-pill" data-version>v0.0.1</span></div>
+              <h2>The Grand Meridian</h2>
+            </div>
+            <button id="btn-resume" class="btn-primary">Resume</button>
+          </div>
+
+          <div class="pause-section">
+            <div class="section-label">Time of Day</div>
+            <div class="time-pills">
+              <button class="pill-btn" data-time="0.28">Morning</button>
+              <button class="pill-btn" data-time="0.48">Afternoon</button>
+              <button class="pill-btn" data-time="0.74">Golden Sunset</button>
+              <button class="pill-btn" data-time="0.93">Neon Night</button>
+            </div>
+          </div>
+
+          <div class="pause-section">
+            <div class="section-label">Exploration Checklist</div>
+            <ul id="discovery-list" class="discovery-list"></ul>
+          </div>
+
+          <div class="pause-section pause-footer-actions">
+            <button id="btn-return-room" class="btn-secondary">Return to Suite 204 Bed</button>
+            <button id="btn-toggle-audio" class="btn-secondary">Sound: On</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,270 @@
+import { SurfaceType } from './types';
+
+export class SoundEngine {
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private indoorGain: GainNode | null = null;
+  private outdoorGain: GainNode | null = null;
+  private fountainGain: GainNode | null = null;
+  private elevatorOsc: OscillatorNode | null = null;
+  private elevatorGain: GainNode | null = null;
+  private enabled = true;
+  private initialized = false;
+
+  public unlock(): void {
+    if (this.initialized) {
+      if (this.ctx && this.ctx.state === 'suspended') {
+        void this.ctx.resume();
+      }
+      return;
+    }
+
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    this.ctx = new AudioCtx();
+    this.masterGain = this.ctx.createGain();
+    this.masterGain.gain.value = this.enabled ? 0.55 : 0;
+    this.masterGain.connect(this.ctx.destination);
+
+    this.setupAmbience();
+    this.initialized = true;
+  }
+
+  private setupAmbience(): void {
+    if (!this.ctx || !this.masterGain) return;
+
+    const bufferSize = this.ctx.sampleRate * 3;
+    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      data[i] = (lastOut + 0.03 * white) / 1.03;
+      lastOut = data[i];
+      data[i] *= 2.5;
+    }
+
+    // Cozy indoor room tone
+    const indoorSrc = this.ctx.createBufferSource();
+    indoorSrc.buffer = noiseBuffer;
+    indoorSrc.loop = true;
+    const indoorFilter = this.ctx.createBiquadFilter();
+    indoorFilter.type = 'lowpass';
+    indoorFilter.frequency.value = 180;
+    this.indoorGain = this.ctx.createGain();
+    this.indoorGain.gain.value = 0.08;
+    indoorSrc.connect(indoorFilter);
+    indoorFilter.connect(this.indoorGain);
+    this.indoorGain.connect(this.masterGain);
+    indoorSrc.start();
+
+    // Outdoor city breeze + distant avenue hum
+    const outdoorSrc = this.ctx.createBufferSource();
+    outdoorSrc.buffer = noiseBuffer;
+    outdoorSrc.loop = true;
+    const outdoorFilter = this.ctx.createBiquadFilter();
+    outdoorFilter.type = 'bandpass';
+    outdoorFilter.frequency.value = 340;
+    outdoorFilter.Q.value = 0.6;
+    this.outdoorGain = this.ctx.createGain();
+    this.outdoorGain.gain.value = 0.0;
+    outdoorSrc.connect(outdoorFilter);
+    outdoorFilter.connect(this.outdoorGain);
+    this.outdoorGain.connect(this.masterGain);
+    outdoorSrc.start();
+
+    // Park fountain shimmer
+    const fountainSrc = this.ctx.createBufferSource();
+    fountainSrc.buffer = noiseBuffer;
+    fountainSrc.loop = true;
+    const fountainFilter = this.ctx.createBiquadFilter();
+    fountainFilter.type = 'highpass';
+    fountainFilter.frequency.value = 1200;
+    this.fountainGain = this.ctx.createGain();
+    this.fountainGain.gain.value = 0.0;
+    fountainSrc.connect(fountainFilter);
+    fountainFilter.connect(this.fountainGain);
+    this.fountainGain.connect(this.masterGain);
+    fountainSrc.start();
+
+    // Elevator smooth hum
+    this.elevatorOsc = this.ctx.createOscillator();
+    this.elevatorOsc.type = 'sine';
+    this.elevatorOsc.frequency.value = 92;
+    this.elevatorGain = this.ctx.createGain();
+    this.elevatorGain.gain.value = 0;
+    this.elevatorOsc.connect(this.elevatorGain);
+    this.elevatorGain.connect(this.masterGain);
+    this.elevatorOsc.start();
+  }
+
+  public isEnabled(): boolean {
+    return this.enabled;
+  }
+
+  public toggle(): boolean {
+    this.enabled = !this.enabled;
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.enabled ? 0.55 : 0, this.ctx.currentTime, 0.08);
+    }
+    return this.enabled;
+  }
+
+  public updateAmbience(indoor: boolean, distToFountain: number, elevatorMoving: boolean): void {
+    if (!this.ctx || !this.indoorGain || !this.outdoorGain || !this.fountainGain || !this.elevatorGain) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    this.indoorGain.gain.setTargetAtTime(indoor ? 0.09 : 0.015, now, 0.35);
+    this.outdoorGain.gain.setTargetAtTime(indoor ? 0.015 : 0.16, now, 0.35);
+
+    const fountainLevel = indoor ? 0 : Math.max(0, 1 - distToFountain / 34) * 0.12;
+    this.fountainGain.gain.setTargetAtTime(fountainLevel, now, 0.25);
+
+    this.elevatorGain.gain.setTargetAtTime(elevatorMoving ? 0.055 : 0, now, 0.18);
+  }
+
+  public playFootstep(surface: SurfaceType, sprinting: boolean): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    const baseFreq: Record<SurfaceType, number> = {
+      carpet: 95,
+      wood: 155,
+      marble: 240,
+      asphalt: 185,
+      grass: 120,
+    };
+
+    osc.type = surface === 'marble' ? 'triangle' : 'sine';
+    const jitter = 0.9 + Math.random() * 0.22;
+    osc.frequency.setValueAtTime(baseFreq[surface] * jitter, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.065);
+
+    const vol = (surface === 'carpet' ? 0.08 : surface === 'marble' ? 0.13 : 0.1) * (sprinting ? 1.35 : 1);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.08);
+  }
+
+  public playDoor(opening: boolean): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(opening ? 220 : 180, now);
+    osc.frequency.exponentialRampToValueAtTime(opening ? 130 : 95, now + 0.11);
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.13);
+  }
+
+  public playAutoDoor(): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(310, now);
+    osc.frequency.exponentialRampToValueAtTime(210, now + 0.22);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  }
+
+  public playElevatorDing(): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const notes = [880, 1108.73];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t = now + idx * 0.18;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.14, t);
+      gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.85);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.9);
+    });
+  }
+
+  public playSwitch(): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(620, now);
+    osc.frequency.exponentialRampToValueAtTime(260, now + 0.035);
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.045);
+  }
+
+  public playDiscovery(): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const chord = [523.25, 659.25, 783.99, 1046.5];
+    chord.forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t = now + idx * 0.09;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.1, t);
+      gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.75);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.8);
+    });
+  }
+
+  public playHonk(): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    [0, 0.16].forEach((offset) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t = now + offset;
+      [392, 493.88].forEach((freq) => {
+        if (!this.ctx || !this.masterGain) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, t);
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 1100;
+        gain.gain.setValueAtTime(0.045, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(t);
+        osc.stop(t + 0.13);
+      });
+    });
+  }
+}
