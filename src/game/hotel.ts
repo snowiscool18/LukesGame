@@ -17,6 +17,8 @@ import {
   updateWaterUniforms,
   WaterUniforms,
 } from './water';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { buildRoundedSuite204Furniture } from './suiteFurniture';
 import { SoundEngine } from './audio';
 
 export const FLOOR_HEIGHT = 5.0;
@@ -66,8 +68,8 @@ export class HotelBuilder {
   private tvOn = false;
   private tvScreenMat!: THREE.MeshBasicMaterial;
 
-  private curtainL!: THREE.Mesh;
-  private curtainR!: THREE.Mesh;
+  private curtainL!: THREE.Group;
+  private curtainR!: THREE.Group;
 
   // Lobby automatic front doors
   private frontDoorL!: THREE.Mesh;
@@ -646,20 +648,32 @@ export class HotelBuilder {
     this.addBox(-12.18, -11.92, y0, yTop, -0.9, 0.5, hallWall, true);
     this.addBox(-12.18, -11.92, y0 + 2.75, yTop, -2.7, -0.9, hallWall, true);
 
-    // === INTERACTIVE HINGED SUITE 204 DOOR ===
+    // === INTERACTIVE HINGED SUITE 204 DOOR (Beveled moldings + lever handle) ===
     this.suiteDoorPivot.position.set(2.72, y0, 0.52);
-    const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(1.36, 2.5, 0.1), walnut);
+    const doorMesh = new THREE.Mesh(new RoundedBoxGeometry(1.36, 2.5, 0.1, 3, 0.025), walnut);
     doorMesh.position.set(0.68, 1.25, 0);
     this.suiteDoorPivot.add(doorMesh);
 
-    // Brass doorknob on both sides
-    const knobGeo = new THREE.SphereGeometry(0.06, 10, 10);
-    const knobIn = new THREE.Mesh(knobGeo, brass);
-    knobIn.position.set(1.18, 1.08, 0.09);
-    this.suiteDoorPivot.add(knobIn);
-    const knobOut = new THREE.Mesh(knobGeo, brass);
-    knobOut.position.set(1.18, 1.08, -0.09);
-    this.suiteDoorPivot.add(knobOut);
+    // Recessed molded door trim frames on interior side
+    for (const [py, ph] of [
+      [0.68, 0.85],
+      [1.76, 0.96],
+    ]) {
+      const panel = new THREE.Mesh(new RoundedBoxGeometry(0.92, ph, 0.03, 2, 0.012), darkWood);
+      panel.position.set(0.68, py, 0.048);
+      this.suiteDoorPivot.add(panel);
+    }
+
+    // Brass lever door handles on both sides
+    for (const sideZ of [0.09, -0.09]) {
+      const rose = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.02, 14), brass);
+      rose.rotation.x = Math.PI / 2;
+      rose.position.set(1.18, 1.08, sideZ * 0.72);
+      this.suiteDoorPivot.add(rose);
+      const lever = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.028, 0.03, 2, 0.01), brass);
+      lever.position.set(1.13, 1.08, sideZ);
+      this.suiteDoorPivot.add(lever);
+    }
 
     // Brass "204" room plaque on outside of door
     const plaqueTex = createSignTexture('204', '#261b14', '#ffe19c', '#d8b062', 160, 96);
@@ -697,193 +711,47 @@ export class HotelBuilder {
       },
     });
 
-    // === EN-SUITE BATHROOM (X ∈ [-6.4, -3.5], Z ∈ [0.68, 5.4]) ===
-    // Bathroom wall with open doorway Z ∈ [3.0, 4.4]
+    // === EN-SUITE BATHROOM PARTITIONS (X ∈ [-6.4, -3.5], Z ∈ [0.68, 5.4]) ===
     this.addBox(-3.62, -3.42, y0, yTop, 0.68, 3.0, creamWall, true);
     this.addBox(-3.62, -3.42, y0, yTop, 4.4, 5.45, creamWall, true);
     this.addBox(-3.62, -3.42, y0 + 2.5, yTop, 3.0, 4.4, creamWall, true);
     this.addBox(-6.4, -3.42, y0, yTop, 5.3, 5.5, creamWall, true);
 
-    // Bathroom Vanity, Mirror & Glass Shower
-    this.addBox(-6.35, -5.55, y0, y0 + 0.88, 1.3, 3.0, walnut, true);
-    this.addBox(-6.38, -5.5, y0 + 0.88, y0 + 0.94, 1.28, 3.02, whiteMat, false);
-    const mirror = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.5, 1.15),
-      new THREE.MeshStandardMaterial({ color: '#b8d0de', metalness: 0.9, roughness: 0.08 })
-    );
-    mirror.position.set(-6.38, y0 + 1.72, 2.15);
-    mirror.rotation.y = Math.PI / 2;
-    this.group.add(mirror);
-    // Shower glass divider
-    const showerGlass = new THREE.MeshStandardMaterial({
-      color: '#c9e8f5',
+    // Frameless glass shower divider with brass trim rail
+    const showerGlass = new THREE.MeshPhysicalMaterial({
+      color: '#cfeaf7',
       transparent: true,
-      opacity: 0.35,
-      roughness: 0.1,
+      opacity: 0.28,
+      roughness: 0.05,
+      clearcoat: 1.0,
+      envMapIntensity: 1.35,
     });
-    this.addBox(-6.35, -4.7, y0, y0 + 2.35, 3.7, 3.78, showerGlass, true);
+    this.addBox(-6.35, -4.7, y0, y0 + 2.35, 3.7, 3.76, showerGlass, true);
+    this.addBox(-6.35, -4.68, y0 + 2.35, y0 + 2.4, 3.68, 3.78, brass, false);
 
-    // === YOUR KING BED (Headboard against North wall, facing panoramic city window!) ===
-    const duvetMat = new THREE.MeshStandardMaterial({
-      map: createDuvetTexture(),
-      roughness: 0.9,
-    });
-    const blanketMat = new THREE.MeshStandardMaterial({ color: '#2b475c', roughness: 0.88 });
-    const pillowMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85 });
-
-    // Plush area rug beneath the bed
-    this.addBox(-2.8, 1.4, y0, y0 + 0.02, 1.2, 5.3, new THREE.MeshStandardMaterial({ color: '#39465c', roughness: 0.95 }), false);
-
-    // Upholstered headboard & oak bed frame
-    this.addBox(-2.05, 0.35, y0, y0 + 1.52, 0.72, 0.96, darkWood, true);
-    this.addBox(-1.95, 0.25, y0 + 0.12, y0 + 0.44, 0.95, 3.45, darkWood, true);
-    // Mattress + quilted duvet
-    this.addBox(-1.9, 0.2, y0 + 0.44, y0 + 0.74, 0.98, 3.4, duvetMat, true);
-    // Folded navy-teal accent throw blanket across foot of bed
-    this.addBox(-1.93, 0.23, y0 + 0.46, y0 + 0.78, 2.55, 3.44, blanketMat, false);
-    // Two plump pillows
-    this.addBox(-1.75, -0.92, y0 + 0.74, y0 + 0.96, 1.04, 1.62, pillowMat, false);
-    this.addBox(-0.78, 0.05, y0 + 0.74, y0 + 0.96, 1.04, 1.62, pillowMat, false);
-
-    // Interactive "Sleep / Rest in Bed"
-    this.interactables.push({
-      id: 'suite-bed',
-      label: () => 'Rest in Bed (Advance Time of Day)',
-      position: new THREE.Vector3(-0.85, y0 + 0.85, 2.3),
-      radius: 2.7,
-      onInteract: () => {
-        this.callbacks.onSleepInBed();
-      },
-    });
-
-    // === NIGHTSTANDS, BEDSIDE LAMPS & DIGITAL ALARM CLOCK ===
-    for (const nx of [-2.45, 0.75]) {
-      this.addBox(nx - 0.32, nx + 0.32, y0, y0 + 0.62, 0.82, 1.42, walnut, true);
-      // Brass lamp base + shade
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.09, 0.38, 10), brass);
-      stem.position.set(nx, y0 + 0.8, 1.12);
-      this.group.add(stem);
-
-      const shadeMat = new THREE.MeshStandardMaterial({
-        color: '#fff1d1',
-        emissive: new THREE.Color('#ffcf78'),
-        emissiveIntensity: 0.95,
-        roughness: 0.6,
-      });
-      this.lampShadeMats.push(shadeMat);
-      const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.21, 0.26, 14), shadeMat);
-      shade.position.set(nx, y0 + 1.04, 1.12);
-      this.group.add(shade);
-    }
-
-    // Alarm clock on right nightstand
-    this.addBox(0.48, 0.74, y0 + 0.62, y0 + 0.74, 1.24, 1.38, new THREE.MeshStandardMaterial({ color: '#14171d' }), false);
-
-    // Warm Suite 204 Point Light
-    this.suiteLight = new THREE.PointLight('#ffdca3', 13, 18, 1.45);
-    this.suiteLight.position.set(0.6, y0 + 3.1, 4.5);
-    this.group.add(this.suiteLight);
-
-    // Interactive Bedside Lamp Switch
-    this.interactables.push({
-      id: 'suite-lamps',
-      label: () => (this.lampsOn ? 'Turn Off Bedside Lamps' : 'Turn On Bedside Lamps'),
-      position: new THREE.Vector3(0.75, y0 + 1.0, 1.12),
-      radius: 2.5,
-      onInteract: () => {
+    // === SCULPTED ROUNDED LUXURY FURNITURE FOR SUITE 204 ===
+    const suiteFurn = buildRoundedSuite204Furniture(this.group, y0, this.sound, {
+      onSleepInBed: () => this.callbacks.onSleepInBed(),
+      onShowToast: (speaker, text) => this.callbacks.onShowToast(speaker, text),
+      onToggleLamps: () => {
         this.lampsOn = !this.lampsOn;
-        this.suiteLight.intensity = this.lampsOn ? 13 : 2.5;
-        this.lampShadeMats.forEach((m) => (m.emissiveIntensity = this.lampsOn ? 0.95 : 0.05));
-        this.sound.playSwitch();
+        return this.lampsOn;
       },
-    });
-
-    // === WORK DESK, LAPTOP, COFFEE MUG & ARMCHAIR ===
-    // Desk along East Wall (X = 5.5..6.3, Z = 5.4..7.8)
-    this.addBox(5.45, 6.32, y0 + 0.74, y0 + 0.82, 5.4, 7.85, walnut, true);
-    this.addBox(5.5, 5.62, y0, y0 + 0.74, 5.45, 5.58, darkWood, false);
-    this.addBox(5.5, 5.62, y0, y0 + 0.74, 7.68, 7.8, darkWood, false);
-    this.addBox(6.18, 6.3, y0, y0 + 0.74, 5.45, 7.8, darkWood, false);
-
-    // Laptop on desk
-    const laptopBase = new THREE.Mesh(
-      new THREE.BoxGeometry(0.36, 0.03, 0.5),
-      new THREE.MeshStandardMaterial({ color: '#2b303a', metalness: 0.7, roughness: 0.25 })
-    );
-    laptopBase.position.set(5.85, y0 + 0.84, 6.5);
-    this.group.add(laptopBase);
-    const laptopScreen = new THREE.Mesh(
-      new THREE.BoxGeometry(0.02, 0.28, 0.48),
-      new THREE.MeshBasicMaterial({ color: '#6cb8ff' })
-    );
-    laptopScreen.position.set(6.02, y0 + 0.98, 6.5);
-    laptopScreen.rotation.z = -0.2;
-    this.group.add(laptopScreen);
-
-    // Cozy lounge armchair near the panoramic window!
-    const chairMat = new THREE.MeshStandardMaterial({ color: '#c47b46', roughness: 0.85 });
-    this.addBox(-5.2, -4.1, y0, y0 + 0.45, 7.2, 8.2, chairMat, true);
-    this.addBox(-5.2, -4.1, y0 + 0.45, y0 + 1.02, 7.2, 7.45, chairMat, true);
-    // Small side table beside window armchair
-    const sideTable = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.58, 16), walnut);
-    sideTable.position.set(-3.3, y0 + 0.29, 7.75);
-    this.group.add(sideTable);
-
-    // === FLATSCREEN TV ON EAST WALL ===
-    this.addBox(5.92, 6.35, y0, y0 + 0.65, 2.2, 4.4, darkWood, true);
-    this.addBox(6.28, 6.37, y0 + 1.15, y0 + 2.22, 2.45, 4.15, new THREE.MeshStandardMaterial({ color: '#111318' }), false);
-    this.tvScreenMat = new THREE.MeshBasicMaterial({ color: '#0c1018' });
-    const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 0.94), this.tvScreenMat);
-    tvScreen.position.set(6.27, y0 + 1.68, 3.3);
-    tvScreen.rotation.y = -Math.PI / 2;
-    this.group.add(tvScreen);
-
-    this.interactables.push({
-      id: 'suite-tv',
-      label: () => (this.tvOn ? 'Turn Off Suite TV' : 'Turn On Aurelia Weather TV'),
-      position: new THREE.Vector3(6.1, y0 + 1.5, 3.3),
-      radius: 3.1,
-      onInteract: () => {
+      onToggleTv: () => {
         this.tvOn = !this.tvOn;
-        this.tvScreenMat.color.set(this.tvOn ? '#56b6e6' : '#0c1018');
-        this.sound.playSwitch();
-        if (this.tvOn) {
-          this.callbacks.onShowToast('Aurelia News 4', 'Clear skies over Aurelia Bay today — ideal weather for a stroll through Central Park and Harbor Pier!');
-        }
+        return this.tvOn;
       },
     });
+    this.colliders.push(...suiteFurn.colliders);
+    this.interactables.push(...suiteFurn.interactables);
+    this.lampShadeMats.push(...suiteFurn.lampShadeMats);
+    this.tvScreenMat = suiteFurn.tvScreenMat;
+    this.curtainL = suiteFurn.curtainL;
+    this.curtainR = suiteFurn.curtainR;
+    this.suiteLight = suiteFurn.suiteLight;
 
-    // === FRAMED ARTWORK, CURTAINS & PLANT ===
-    const art0 = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.8, 1.3),
-      new THREE.MeshBasicMaterial({ map: createPaintingTexture(0) })
-    );
-    art0.position.set(-0.85, y0 + 2.45, 0.72);
-    this.group.add(art0);
-    this.addBox(-1.82, 0.12, y0 + 1.75, y0 + 3.15, 0.67, 0.71, brass, false);
-
-    const art1 = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.4, 1.05),
-      new THREE.MeshBasicMaterial({ map: createPaintingTexture(1) })
-    );
-    art1.position.set(-3.39, y0 + 2.15, 1.85);
-    art1.rotation.y = Math.PI / 2;
-    this.group.add(art1);
-    this.addBox(-3.43, -3.4, y0 + 1.58, y0 + 2.72, 1.1, 2.6, brass, false);
-
-    // Soft linen curtains framing panoramic window
-    const curtainMat = new THREE.MeshStandardMaterial({
-      color: '#f2eadc',
-      roughness: 0.92,
-      side: THREE.DoubleSide,
-    });
-    this.curtainL = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 3.85), curtainMat);
-    this.curtainL.position.set(-5.6, y0 + 2.45, 9.52);
-    this.group.add(this.curtainL);
-
-    this.curtainR = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 3.85), curtainMat);
-    this.curtainR.position.set(5.6, y0 + 2.45, 9.52);
-    this.group.add(this.curtainR);
+    // Suppress unused whiteMat warning
+    void whiteMat;
 
     this.addPottedPlant(5.6, y0, 8.75, 0.95);
 
@@ -1382,28 +1250,76 @@ export class HotelBuilder {
   }
 
   private addPottedPlant(x: number, y: number, z: number, scale = 1): void {
-    const pot = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32 * scale, 0.24 * scale, 0.52 * scale, 10),
-      new THREE.MeshStandardMaterial({ color: '#c48358', roughness: 0.78 })
+    const potGeo = new THREE.LatheGeometry(
+      [
+        new THREE.Vector2(0.01, 0.0),
+        new THREE.Vector2(0.22 * scale, 0.0),
+        new THREE.Vector2(0.32 * scale, 0.22 * scale),
+        new THREE.Vector2(0.34 * scale, 0.42 * scale),
+        new THREE.Vector2(0.28 * scale, 0.56 * scale),
+        new THREE.Vector2(0.30 * scale, 0.58 * scale),
+      ],
+      20
     );
-    pot.position.set(x, y + 0.26 * scale, z);
+    const pot = new THREE.Mesh(
+      potGeo,
+      new THREE.MeshPhysicalMaterial({
+        color: '#c98862',
+        roughness: 0.45,
+        clearcoat: 0.35,
+      })
+    );
+    pot.position.set(x, y, z);
     this.group.add(pot);
 
-    const leafMat = new THREE.MeshStandardMaterial({ color: '#2e6f46', roughness: 0.7 });
-    for (let i = 0; i < 6; i++) {
-      const angle = (i / 6) * Math.PI * 2;
-      const leaf = new THREE.Mesh(
-        new THREE.ConeGeometry(0.24 * scale, 0.95 * scale, 5),
-        leafMat
+    // Rich dark soil bed
+    const soil = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.26 * scale, 0.26 * scale, 0.04 * scale, 16),
+      new THREE.MeshStandardMaterial({ color: '#3b2c22', roughness: 0.95 })
+    );
+    soil.position.set(x, y + 0.54 * scale, z);
+    this.group.add(soil);
+
+    // Graceful arching stems with rounded botanical leaf blades
+    const stemMat = new THREE.MeshStandardMaterial({ color: '#2b5e39', roughness: 0.75 });
+    const leafColors = ['#2f7042', '#3c854c', '#4f9c56'];
+    const leafCount = 9;
+    for (let i = 0; i < leafCount; i++) {
+      const angle = (i / leafCount) * Math.PI * 2 + (i % 2) * 0.2;
+      const spread = (0.34 + (i % 3) * 0.14) * scale;
+      const height = (0.95 + (i % 3) * 0.26) * scale;
+
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(x, y + 0.55 * scale, z),
+        new THREE.Vector3(
+          x + Math.cos(angle) * spread * 0.45,
+          y + height * 0.88,
+          z + Math.sin(angle) * spread * 0.45
+        ),
+        new THREE.Vector3(
+          x + Math.cos(angle) * spread,
+          y + height,
+          z + Math.sin(angle) * spread
+        ),
+      ]);
+      this.group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.016 * scale, 6, false), stemMat));
+
+      const blade = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18 * scale, 10, 8),
+        new THREE.MeshStandardMaterial({
+          color: leafColors[i % leafColors.length],
+          roughness: 0.58,
+        })
       );
-      leaf.position.set(
-        x + Math.cos(angle) * 0.22 * scale,
-        y + 0.85 * scale,
-        z + Math.sin(angle) * 0.22 * scale
+      blade.scale.set(1.65, 0.14, 0.95);
+      blade.position.set(
+        x + Math.cos(angle) * spread * 1.15,
+        y + height - 0.02 * scale,
+        z + Math.sin(angle) * spread * 1.15
       );
-      leaf.rotation.z = -Math.cos(angle) * 0.55;
-      leaf.rotation.x = Math.sin(angle) * 0.55;
-      this.group.add(leaf);
+      blade.rotation.y = -angle;
+      blade.rotation.z = -0.32;
+      this.group.add(blade);
     }
   }
 

@@ -594,6 +594,140 @@ export function createPaintingTexture(variant: number): THREE.CanvasTexture {
   return tex;
 }
 
+export function createWalnutTexture(repeatX = 1, repeatY = 1): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 512);
+  ctx.fillStyle = '#5c3c24';
+  ctx.fillRect(0, 0, 512, 512);
+
+  for (let y = 0; y < 512; y += 2) {
+    const wave = Math.sin(y * 0.045) * 10 + Math.sin(y * 0.13) * 4;
+    const tone = Math.floor(wave);
+    ctx.fillStyle = `rgb(${92 + tone}, ${60 + Math.floor(tone * 0.65)}, ${37 + Math.floor(tone * 0.45)})`;
+    ctx.fillRect(0, y, 512, 2);
+  }
+  ctx.strokeStyle = 'rgba(28, 15, 7, 0.24)';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 42; i++) {
+    const y0 = (i * 19) % 512;
+    ctx.beginPath();
+    ctx.moveTo(0, y0);
+    ctx.bezierCurveTo(
+      170,
+      y0 + Math.sin(i * 1.3) * 16,
+      340,
+      y0 - Math.cos(i * 0.9) * 16,
+      512,
+      y0 + Math.sin(i * 0.7) * 6
+    );
+    ctx.stroke();
+  }
+  return toTexture(c, repeatX, repeatY, true);
+}
+
+export function createSuiteRugTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 512);
+  ctx.fillStyle = '#2d3748';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle woven pile noise
+  for (let i = 0; i < 3600; i++) {
+    const x = (i * 97) % 512;
+    const y = (i * 173) % 512;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.07)';
+    ctx.fillRect(x, y, 3, 2);
+  }
+
+  // Outer warm cream & gold hotel rug border
+  ctx.strokeStyle = '#d9be8a';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(24, 24, 464, 464);
+  ctx.strokeStyle = 'rgba(235, 224, 200, 0.45)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(42, 42, 428, 428);
+
+  // Soft modern geometric medallions
+  ctx.strokeStyle = 'rgba(217, 190, 138, 0.35)';
+  ctx.lineWidth = 4;
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 3; col++) {
+      const cx = 112 + col * 144;
+      const cy = 112 + row * 144;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 46, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 32);
+      ctx.lineTo(cx + 32, cy);
+      ctx.lineTo(cx, cy + 32);
+      ctx.lineTo(cx - 32, cy);
+      ctx.closePath();
+      ctx.stroke();
+    }
+  }
+  return toTexture(c, 1, 1, true);
+}
+
+export function createAlarmClockTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 128);
+  ctx.fillStyle = '#0c0f14';
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.fillStyle = '#ffd584';
+  ctx.font = '700 68px ui-monospace, SFMono-Regular, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('08:15', 128, 56);
+  ctx.fillStyle = '#9aa8bd';
+  ctx.font = '600 18px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText('AM  •  72°F SUNNY', 128, 102);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createTvBroadcastTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 320);
+  const grad = ctx.createLinearGradient(0, 0, 0, 320);
+  grad.addColorStop(0, '#123a63');
+  grad.addColorStop(0.65, '#3b82b8');
+  grad.addColorStop(1, '#1e4a73');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 320);
+
+  // Subtle city skyline silhouette on broadcast
+  ctx.fillStyle = 'rgba(14, 30, 52, 0.5)';
+  [44, 72, 58, 96, 68, 86, 52, 74, 48, 82].forEach((h, i) => {
+    ctx.fillRect(i * 52, 232 - h, 46, h);
+  });
+
+  // Sun icon & weather readout
+  ctx.fillStyle = '#ffd966';
+  ctx.beginPath();
+  ctx.arc(118, 118, 42, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 76px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText('72°', 196, 144);
+  ctx.font = '600 24px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillStyle = '#cfe8ff';
+  ctx.fillText('AURELIA BAY • CLEAR SKIES', 198, 182);
+
+  // News lower-third ticker bar
+  ctx.fillStyle = '#c43131';
+  ctx.fillRect(0, 232, 512, 34);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 18px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText('AURELIA NEWS 4  •  LIVE HARBOR WEATHER', 18, 255);
+  ctx.fillStyle = '#111622';
+  ctx.fillRect(0, 266, 512, 54);
+  ctx.fillStyle = '#f0c26b';
+  ctx.font = '600 17px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText('Golden sunset expected 6:15 PM • Rooftop lounge open till midnight', 18, 298);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 let cachedGlowTex: THREE.CanvasTexture | null = null;
 
 export function createGlowSpriteTexture(): THREE.CanvasTexture {
