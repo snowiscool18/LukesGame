@@ -233,6 +233,8 @@ export function createWaterBoardwalkTexture(repeatX = 30, repeatY = 4): THREE.Ca
 export interface BuildingFacadePair {
   map: THREE.CanvasTexture;
   emissiveMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
 }
 
 const facadeCache = new Map<string, BuildingFacadePair>();
@@ -249,30 +251,64 @@ export function createBuildingFacadeTextures(
 
   const [c, ctx] = makeCanvas(512, 512);
   const [ec, ectx] = makeCanvas(512, 512);
+  const [rc, rctx] = makeCanvas(512, 512);
+  const [bc, bctx] = makeCanvas(512, 512);
 
+  // Base wall color + architectural grain
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, 512, 512);
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, 512, 512);
-
-  const cols = style === 'glass' ? 8 : 6;
-  const rows = style === 'glass' ? 10 : 8;
-  const cellW = 512 / cols;
-  const cellH = 512 / rows;
-  const padX = style === 'glass' ? 5 : 10;
-  const padY = style === 'glass' ? 7 : 10;
-
-  // Architectural horizontal floor bands
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
-  for (let r = 0; r < rows; r++) {
-    ctx.fillRect(0, r * cellH, 512, style === 'glass' ? 5 : 8);
-  }
+  // Roughness: matte walls (high value) vs glossy glass (low value)
+  rctx.fillStyle = style === 'glass' ? '#686868' : '#d8d8d8';
+  rctx.fillRect(0, 0, 512, 512);
+  // Bump: walls protrude (bright), window glass recedes (dark)
+  bctx.fillStyle = '#d4d4d4';
+  bctx.fillRect(0, 0, 512, 512);
 
   let rng = seed * 9301 + 49297;
   const nextRand = () => {
     rng = (rng * 9301 + 49297) % 233280;
     return rng / 233280;
   };
+
+  // Subtle stone/brick surface texture variation on building walls
+  if (style === 'brick') {
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    bctx.fillStyle = '#b8b8b8';
+    for (let y = 0; y < 512; y += 12) {
+      ctx.fillRect(0, y, 512, 1.5);
+      bctx.fillRect(0, y, 512, 1.5);
+      const offset = (Math.floor(y / 12) % 2) * 16;
+      for (let x = offset; x < 512; x += 32) {
+        ctx.fillRect(x, y, 1.5, 12);
+      }
+    }
+  } else {
+    for (let i = 0; i < 600; i++) {
+      const gx = (i * 73) % 512;
+      const gy = (i * 151) % 512;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.045)';
+      ctx.fillRect(gx, gy, 18, 8);
+    }
+  }
+
+  const cols = style === 'glass' ? 8 : 6;
+  const rows = style === 'glass' ? 10 : 8;
+  const cellW = 512 / cols;
+  const cellH = 512 / rows;
+  const padX = style === 'glass' ? 4 : 9;
+  const padY = style === 'glass' ? 6 : 9;
+
+  // Architectural floor spandrel bands + subtle cornice shadow
+  for (let r = 0; r < rows; r++) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+    ctx.fillRect(0, r * cellH, 512, style === 'glass' ? 6 : 9);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillRect(0, r * cellH + (style === 'glass' ? 6 : 9), 512, 2);
+    bctx.fillStyle = '#f2f2f2';
+    bctx.fillRect(0, r * cellH, 512, style === 'glass' ? 5 : 8);
+  }
 
   for (let r = 0; r < rows; r++) {
     for (let col = 0; col < cols; col++) {
@@ -282,39 +318,75 @@ export function createBuildingFacadeTextures(
       const h = cellH - padY * 2;
 
       const litRoll = nextRand();
-      const isLit = litRoll > 0.42;
+      const isLit = litRoll > 0.44;
+      const blindAmount = nextRand() < 0.48 ? nextRand() * 0.55 : 0;
 
-      // Daytime window glass gradient
+      // Realistic glass pane with sky-to-street gradient reflection
       const grad = ctx.createLinearGradient(x, y, x, y + h);
       grad.addColorStop(0, windowHex);
-      grad.addColorStop(1, '#1d2d44');
+      grad.addColorStop(0.48, '#2b4059');
+      grad.addColorStop(1, '#121b29');
       ctx.fillStyle = grad;
       ctx.fillRect(x, y, w, h);
 
-      // Subtle diagonal sky highlight on glass
+      // Subtle interior room depth (floor band, ceiling, occasional silhouette)
+      ctx.fillStyle = 'rgba(18, 22, 32, 0.35)';
+      ctx.fillRect(x + 2, y + h * 0.62, w - 4, h * 0.35);
+      if (nextRand() > 0.55) {
+        ctx.fillStyle = 'rgba(255, 250, 238, 0.08)';
+        ctx.fillRect(x + 4, y + 3, w - 8, 5);
+      }
+
+      // Venetian blinds / curtains on select windows
+      if (blindAmount > 0.08) {
+        const bh = h * blindAmount;
+        ctx.fillStyle = 'rgba(220, 214, 200, 0.24)';
+        ctx.fillRect(x + 1, y + 1, w - 2, bh);
+        ctx.fillStyle = 'rgba(0,0,0,0.12)';
+        for (let sy = y + 3; sy < y + bh; sy += 4) {
+          ctx.fillRect(x + 1, sy, w - 2, 1);
+        }
+      }
+
+      // Crisp specular diagonal reflection glint
       ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x + w * 0.6, y);
-      ctx.lineTo(x, y + h * 0.65);
+      ctx.lineTo(x + w * 0.55, y);
+      ctx.lineTo(x, y + h * 0.6);
       ctx.closePath();
       ctx.fill();
 
-      // Window frame
-      ctx.strokeStyle = 'rgba(15, 20, 30, 0.45)';
+      // Glossy smooth glass roughness & recessed pane bump
+      rctx.fillStyle = '#181818';
+      rctx.fillRect(x, y, w, h);
+      bctx.fillStyle = '#404040';
+      bctx.fillRect(x, y, w, h);
+
+      // Center vertical mullion bar + frame bevel
+      ctx.strokeStyle = 'rgba(12, 16, 24, 0.65)';
       ctx.lineWidth = 2;
       ctx.strokeRect(x, y, w, h);
+      bctx.fillStyle = '#c8c8c8';
+      bctx.fillRect(x + w / 2 - 1, y, 2, h);
+      ctx.fillStyle = 'rgba(15, 20, 28, 0.5)';
+      ctx.fillRect(x + w / 2 - 1, y, 2, h);
 
+      // Warm varied interior office/apartment lighting at dusk/night
       if (isLit) {
         const warmPick = nextRand();
         const litColor =
-          warmPick < 0.65
-            ? '#ffd996'
-            : warmPick < 0.88
-            ? '#ffe9be'
-            : '#9cd8ff';
+          warmPick < 0.62
+            ? '#ffd78f'
+            : warmPick < 0.86
+            ? '#ffebc4'
+            : '#a1dcff';
         ectx.fillStyle = litColor;
-        ectx.fillRect(x + 2, y + 2, w - 4, h - 4);
+        const topOffset = blindAmount > 0.1 ? h * blindAmount * 0.72 : 2;
+        ectx.fillRect(x + 2, y + topOffset, w - 4, Math.max(4, h - topOffset - 2));
+        // Subtle darker mullion line across lit window
+        ectx.fillStyle = '#201810';
+        ectx.fillRect(x + w / 2 - 1, y + topOffset, 2, Math.max(4, h - topOffset - 2));
       }
     }
   }
@@ -322,9 +394,128 @@ export function createBuildingFacadeTextures(
   const pair: BuildingFacadePair = {
     map: toTexture(c, 1, 1, true),
     emissiveMap: toTexture(ec, 1, 1, true),
+    roughnessMap: toTexture(rc, 1, 1, false),
+    bumpMap: toTexture(bc, 1, 1, false),
   };
   facadeCache.set(key, pair);
   return pair;
+}
+
+export function createStoneFacadeTexture(repeatX = 4, repeatY = 2): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const [c, ctx] = makeCanvas(512, 512);
+  const [bc, bctx] = makeCanvas(512, 512);
+  ctx.fillStyle = '#dfd5c3';
+  ctx.fillRect(0, 0, 512, 512);
+  bctx.fillStyle = '#cccccc';
+  bctx.fillRect(0, 0, 512, 512);
+
+  const rowH = 64;
+  for (let r = 0; r < 8; r++) {
+    const y = r * rowH;
+    const offset = (r % 2) * 64;
+    for (let x = -64; x < 512; x += 128) {
+      const shift = (((r * 19 + x * 7) % 13) - 6);
+      ctx.fillStyle = `rgb(${224 + shift}, ${213 + shift}, ${195 + shift})`;
+      ctx.fillRect(x + offset + 2, y + 2, 124, rowH - 4);
+      bctx.fillStyle = `rgb(${205 + shift}, ${205 + shift}, ${205 + shift})`;
+      bctx.fillRect(x + offset + 2, y + 2, 124, rowH - 4);
+    }
+    ctx.fillStyle = 'rgba(92, 82, 68, 0.25)';
+    ctx.fillRect(0, y, 512, 2);
+    bctx.fillStyle = '#707070';
+    bctx.fillRect(0, y, 512, 2);
+  }
+  for (let i = 0; i < 900; i++) {
+    const gx = (i * 97) % 512;
+    const gy = (i * 193) % 512;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(70,60,48,0.08)';
+    ctx.fillRect(gx, gy, 3, 2);
+  }
+  return {
+    map: toTexture(c, repeatX, repeatY, true),
+    bumpMap: toTexture(bc, repeatX, repeatY, false),
+  };
+}
+
+export function createBarkTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 256);
+  ctx.fillStyle = '#573d29';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let x = 0; x < 256; x += 6) {
+    const d = ((x * 23) % 24) - 12;
+    ctx.fillStyle = `rgb(${84 + d}, ${58 + Math.floor(d * 0.7)}, ${38 + Math.floor(d * 0.5)})`;
+    ctx.fillRect(x, 0, 4, 256);
+  }
+  ctx.strokeStyle = 'rgba(24, 14, 8, 0.35)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 38; i++) {
+    const x = (i * 41) % 256;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.bezierCurveTo(x + 8, 85, x - 8, 170, x + 2, 256);
+    ctx.stroke();
+  }
+  return toTexture(c, 2, 2, true);
+}
+
+export function createNoiseBumpTexture(
+  contrast = 0.35,
+  repeatX = 6,
+  repeatY = 6
+): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 256);
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, 256, 256);
+  const img = ctx.getImageData(0, 0, 256, 256);
+  const data = img.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const n = ((i * 2654435761) >>> 24) / 255;
+    const v = Math.floor(128 + (n - 0.5) * 255 * contrast);
+    data[i] = v;
+    data[i + 1] = v;
+    data[i + 2] = v;
+    data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return toTexture(c, repeatX, repeatY, false);
+}
+
+let cachedContactShadow: THREE.CanvasTexture | null = null;
+export function createSoftShadowTexture(): THREE.CanvasTexture {
+  if (cachedContactShadow) return cachedContactShadow;
+  const [c, ctx] = makeCanvas(128, 128);
+  const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+  grad.addColorStop(0, 'rgba(6, 10, 18, 0.58)');
+  grad.addColorStop(0.55, 'rgba(6, 10, 18, 0.25)');
+  grad.addColorStop(1, 'rgba(6, 10, 18, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  cachedContactShadow = new THREE.CanvasTexture(c);
+  return cachedContactShadow;
+}
+
+let cachedBeamTex: THREE.CanvasTexture | null = null;
+export function createHeadlightBeamTexture(): THREE.CanvasTexture {
+  if (cachedBeamTex) return cachedBeamTex;
+  const [c, ctx] = makeCanvas(128, 128);
+  const grad = ctx.createLinearGradient(64, 124, 64, 6);
+  grad.addColorStop(0, 'rgba(255, 244, 200, 0.52)');
+  grad.addColorStop(0.5, 'rgba(255, 232, 165, 0.22)');
+  grad.addColorStop(1, 'rgba(255, 224, 140, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(46, 124);
+  ctx.lineTo(82, 124);
+  ctx.lineTo(122, 6);
+  ctx.lineTo(6, 6);
+  ctx.closePath();
+  ctx.fill();
+  cachedBeamTex = new THREE.CanvasTexture(c);
+  cachedBeamTex.colorSpace = THREE.SRGBColorSpace;
+  return cachedBeamTex;
 }
 
 export function createSignTexture(

@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { SoundEngine } from './audio';
 import { SkySystem } from './sky';
 import { PlayerController } from './physics';
@@ -10,6 +14,8 @@ import { AABBCollider, DiscoveryItem, Interactable, ZoneInfo } from './types';
 export class WorldEngine {
   private readonly canvas: HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly composer: EffectComposer;
+  private readonly bloomPass: UnrealBloomPass;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
 
@@ -91,7 +97,7 @@ export class WorldEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.05;
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(
@@ -101,8 +107,20 @@ export class WorldEngine {
       620
     );
 
+    // Subtle cinematic post-processing: crisp high-threshold bloom for sun, neon, headlights & chandelier
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.18, // tasteful strength
+      0.42, // crisp tight radius
+      0.92  // only bright highlights bloom
+    );
+    this.composer.addPass(this.bloomPass);
+    this.composer.addPass(new OutputPass());
+
     this.sound = new SoundEngine();
-    this.sky = new SkySystem(this.scene);
+    this.sky = new SkySystem(this.scene, this.renderer);
 
     this.player = new PlayerController(
       canvas,
@@ -160,9 +178,13 @@ export class WorldEngine {
 
   private bindUI(): void {
     window.addEventListener('resize', () => {
-      this.camera.aspect = window.innerWidth / window.innerHeight;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.renderer.setSize(w, h);
+      this.composer.setSize(w, h);
+      this.bloomPass.setSize(w, h);
     });
 
     this.dom.btnWakeUp.addEventListener('click', () => {
@@ -584,7 +606,23 @@ export class WorldEngine {
       this.elapsed
     );
     this.hotel.update(dt, this.elapsed, this.player.position, this.sky.nightFactor);
+    this.hotel.updateWater(
+      this.elapsed,
+      this.sky.sunDir,
+      this.sky.sunColor,
+      this.sky.horizonColor,
+      this.sky.zenithColor,
+      this.sky.nightFactor
+    );
     this.city.update(dt, this.elapsed, this.player.position, this.sky.nightFactor);
+    this.city.updateWater(
+      this.elapsed,
+      this.sky.sunDir,
+      this.sky.sunColor,
+      this.sky.horizonColor,
+      this.sky.zenithColor,
+      this.sky.nightFactor
+    );
 
     // Zone detection & ambient sound crossfade
     const zone = this.detectZone(this.player.position);
@@ -637,6 +675,6 @@ export class WorldEngine {
       }
     }
 
-    this.renderer.render(this.scene, this.camera);
+    this.composer.render();
   };
 }

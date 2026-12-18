@@ -2,6 +2,15 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.3 — 2026-12-18
+- **Major Realism & Graphics Overhaul**:
+  - **Live Image-Based Lighting (IBL)**: Real-time `PMREMGenerator` environment cubemap baked dynamically from the atmospheric sky dome so glass skyscrapers, marble floors, brass rails, windows, and cars reflect the true live sky, sun, and sunset colors.
+  - **Atmospheric Scattering Sky & Layered Clouds**: Upgraded sky dome shader with Rayleigh/Mie solar halo, crisp twilight horizon band, twinkling stars, and sunlit dual-tone drifting clouds that shift color from noon white to golden peach and sunset amber.
+  - **Subtle Cinematic Post-Processing**: Added `EffectComposer` + high-threshold `UnrealBloomPass` + `OutputPass` with ACES Filmic tone mapping so sunlit glints, neon storefronts, car headlights, streetlamps, and the lobby chandelier softly bloom while keeping architecture sharp.
+  - **Animated GLSL Water Shaders**: Custom wave-ripple Fresnel reflection shader with solar/lunar specular glitter path, underwater caustics in the **Rooftop Plunge Pool**, and lapping shoreline foam along **Aurelia Bay**.
+  - **Full PBR Materials & Relief Maps**: Procedural `roughnessMap` and `bumpMap` for skyscraper glass vs. stone spandrels (with interior blinds, depth & mullions), limestone hotel ashlar facade courses, clearcoat-polished Grand Lobby marble, bump-mapped oak planks, carpet, asphalt, concrete sidewalks, raised granite curbs, and grass lawn.
+  - **Realistic Trees, Vehicles & Street Lighting**: Multi-branch bark-textured trees with 5-lobe organic foliage canopies and contact shadows; clearcoat metallic cars & buses with reflective windshields, chrome grilles/bumpers, alloy wheel rims, side mirrors, undercarriage contact shadows, and ground-projected headlight beams at night; ornate cast-iron streetlamps with warm ground light pools.
+
 ## v0.0.2 — 2026-12-17
 - Added **8 full walk-in 3D downtown shop interiors** with transparent display windows, automatic sliding glass doors (with cozy shop-door chimes), interior lighting, shopkeeper NPCs, seating, and interactive props:
   - **Aurelia Mart 24/7** (corner convenience store west of the hotel — stocked aisles, glowing chilled drink coolers, checkout counter)

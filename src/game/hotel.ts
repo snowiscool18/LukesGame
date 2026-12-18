@@ -6,10 +6,17 @@ import {
   createGlowSpriteTexture,
   createHallwayCarpetTexture,
   createMarbleTileTexture,
+  createNoiseBumpTexture,
   createOakFloorTexture,
   createPaintingTexture,
   createSignTexture,
+  createStoneFacadeTexture,
 } from './textures';
+import {
+  createRealisticWaterMaterial,
+  updateWaterUniforms,
+  WaterUniforms,
+} from './water';
 import { SoundEngine } from './audio';
 
 export const FLOOR_HEIGHT = 5.0;
@@ -73,6 +80,7 @@ export class HotelBuilder {
   private conciergeHead!: THREE.Mesh;
   private conciergeArmR!: THREE.Mesh;
   private rooftopPoolMesh!: THREE.Mesh;
+  private poolWaterUniforms!: WaterUniforms;
   private marqueeGlowMats: THREE.MeshStandardMaterial[] = [];
   private rooftopStringSprites: THREE.Sprite[] = [];
 
@@ -124,53 +132,76 @@ export class HotelBuilder {
   }
 
   private buildShellAndFloors(): void {
+    const stoneTex = createStoneFacadeTexture(6, 2);
     const facadeStone = new THREE.MeshStandardMaterial({
-      color: '#dfd5c3',
-      roughness: 0.78,
-      metalness: 0.05,
+      map: stoneTex.map,
+      bumpMap: stoneTex.bumpMap,
+      bumpScale: 0.04,
+      roughness: 0.72,
+      metalness: 0.04,
     });
     const darkBronze = new THREE.MeshStandardMaterial({
-      color: '#2e2925',
-      roughness: 0.35,
-      metalness: 0.7,
+      color: '#2c2622',
+      roughness: 0.28,
+      metalness: 0.85,
+      envMapIntensity: 1.25,
     });
     const brass = new THREE.MeshStandardMaterial({
-      color: '#d4ab5a',
-      roughness: 0.3,
-      metalness: 0.8,
+      color: '#d8af5b',
+      roughness: 0.22,
+      metalness: 0.92,
+      envMapIntensity: 1.4,
     });
     const ceilingMat = new THREE.MeshStandardMaterial({
       color: '#f2ece1',
-      roughness: 0.85,
+      roughness: 0.88,
     });
     const glassMat = new THREE.MeshPhysicalMaterial({
-      color: '#b6dcf0',
+      color: '#cce7f7',
       transparent: true,
-      opacity: 0.28,
-      roughness: 0.08,
-      metalness: 0.15,
+      opacity: 0.24,
+      roughness: 0.05,
+      metalness: 0.1,
+      reflectivity: 0.95,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      envMapIntensity: 1.5,
     });
 
-    // === FLOOR 1 SLAB (Grand Lobby Marble) ===
-    const lobbyMarbleMat = new THREE.MeshStandardMaterial({
+    // === FLOOR 1 SLAB (Grand Lobby Polished Clearcoat Marble) ===
+    const marbleBump = createNoiseBumpTexture(0.18, 8, 8);
+    const lobbyMarbleMat = new THREE.MeshPhysicalMaterial({
       map: createMarbleTileTexture(9, 7),
-      roughness: 0.25,
-      metalness: 0.08,
+      bumpMap: marbleBump,
+      bumpScale: 0.012,
+      roughness: 0.18,
+      metalness: 0.06,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.14,
+      envMapIntensity: 1.15,
     });
     this.addBox(-16, 16, -0.3, 0.0, -16, 10, lobbyMarbleMat, true, 'marble', false, true);
 
     // === FLOOR 2 SLABS (Leave clean openings for Elevator Shaft [-15.5,-12][-3.6,0] and Stairwell [10.5,15.7][-14.1,-4.0]) ===
     const hallCarpetMat = new THREE.MeshStandardMaterial({
       map: createHallwayCarpetTexture(8, 2),
-      roughness: 0.92,
+      bumpMap: createNoiseBumpTexture(0.45, 16, 4),
+      bumpScale: 0.025,
+      roughness: 0.94,
     });
     const oakMat = new THREE.MeshStandardMaterial({
       map: createOakFloorTexture(4, 3),
-      roughness: 0.62,
+      bumpMap: createNoiseBumpTexture(0.26, 8, 6),
+      bumpScale: 0.018,
+      roughness: 0.42,
+      metalness: 0.04,
+      envMapIntensity: 0.85,
     });
-    const bathTileMat = new THREE.MeshStandardMaterial({
+    const bathTileMat = new THREE.MeshPhysicalMaterial({
       map: createBathroomTileTexture(3, 3),
-      roughness: 0.35,
+      roughness: 0.2,
+      clearcoat: 0.5,
+      clearcoatRoughness: 0.15,
     });
 
     // Ceiling underside of Floor 1 (y = 4.65..4.95) matching slabs
@@ -1236,14 +1267,18 @@ export class HotelBuilder {
     this.addBox(-8.2, -7.7, y0, y0 + 0.48, -13.1, -7.7, deckWood, true);
     this.addBox(1.7, 2.2, y0, y0 + 0.48, -13.1, -7.7, deckWood, true);
 
-    const poolWaterMat = new THREE.MeshStandardMaterial({
-      color: '#2dc5d6',
-      emissive: new THREE.Color('#0c5e75'),
-      emissiveIntensity: 0.45,
-      roughness: 0.12,
-      metalness: 0.2,
+    const poolWater = createRealisticWaterMaterial({
+      deepColor: '#0e6d87',
+      shallowColor: '#28cfe0',
+      waveScale: 0.72,
+      waveStrength: 0.08,
+      caustics: 0.42,
     });
-    this.rooftopPoolMesh = new THREE.Mesh(new THREE.PlaneGeometry(9.4, 5.4), poolWaterMat);
+    this.poolWaterUniforms = poolWater.uniforms;
+    this.rooftopPoolMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(9.4, 5.4, 24, 16),
+      poolWater.material
+    );
     this.rooftopPoolMesh.rotation.x = -Math.PI / 2;
     this.rooftopPoolMesh.position.set(-3.0, y0 + 0.36, -10.4);
     this.group.add(this.rooftopPoolMesh);
@@ -1520,9 +1555,18 @@ export class HotelBuilder {
     for (const sp of this.rooftopStringSprites) {
       (sp.material as THREE.SpriteMaterial).opacity = stringOpacity;
     }
+  }
 
-    // Subtle rooftop pool shimmer
-    (this.rooftopPoolMesh.material as THREE.MeshStandardMaterial).emissiveIntensity =
-      0.38 + Math.sin(elapsed * 2.2) * 0.08 + nightFactor * 0.35;
+  public updateWater(
+    elapsed: number,
+    sunDir: THREE.Vector3,
+    sunColor: THREE.Color,
+    horizon: THREE.Color,
+    zenith: THREE.Color,
+    nightFactor: number
+  ): void {
+    if (this.poolWaterUniforms) {
+      updateWaterUniforms(this.poolWaterUniforms, elapsed, sunDir, sunColor, horizon, zenith, nightFactor);
+    }
   }
 }
