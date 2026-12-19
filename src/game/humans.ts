@@ -10,7 +10,8 @@ import {
 
 /**
  * Photorealistic rigged 3D human character API backed by Microsoft Rocketbox
- * 80-bone PBR avatars (1024px color/normal/roughness maps, 67 ARKit blendshapes,
+ * 80-bone PBR avatars (2048px hero / 1024px crowd color/normal/roughness maps,
+ * physical skin SSS + wet eyes + peach-fuzz sheen, 67 ARKit blendshapes,
  * 25 shared mocap animation clips, MIT License).
  */
 
@@ -272,6 +273,8 @@ export interface StandingPersonConfig {
   idleClip?: string;
   walkClip?: string;
   priority?: 1 | 2;
+  seatYOffset?: number;
+  disableLookAt?: boolean;
 }
 
 export interface StandingPersonHandle {
@@ -409,6 +412,8 @@ export function createRealisticStandingPerson(cfg: StandingPersonConfig): Standi
     smileAmount: cfg.isTuxedo || cfg.apronHex ? 0.2 : 0.1,
     sunglasses: cfg.sunglasses,
     phase: fallbackSeq++ * 1.37,
+    seatYOffset: cfg.seatYOffset,
+    disableLookAt: cfg.disableLookAt,
     accessories: ACCESSORY_HOOKS,
   });
   group.add(ctrl.root);

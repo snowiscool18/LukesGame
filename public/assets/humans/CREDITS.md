@@ -9,3 +9,6 @@ If you use the avatars in research, the original authors ask you to consider cit
 > doi:10.3389/frvir.2020.561558
 
 This project is not affiliated with or endorsed by Microsoft. The conversion pipeline, loader and demo in this repository are MIT licensed separately (see [LICENSE](LICENSE)).
+
+In *The Grand Meridian*, the 6 hero avatars (`Sports_Female_01`, `Business_Male_01`, `Business_Male_06`, `Police_Male_03`, `Police_Male_07`, `Chef_Female_01`) use `2048px high` textures, while the 16 urban crowd avatars use `1024px mid` textures alongside the shared `rocketbox-anims-female.glb` and `rocketbox-anims-male.glb` mocap clip bundles.
+

@@ -87,6 +87,9 @@ export class HotelBuilder {
   private conciergeHead!: THREE.Object3D;
   private conciergeArmR!: THREE.Object3D;
   private conciergeSetAction?: (action: string) => void;
+  private conciergeTalkTimer = 0;
+  private conciergeWaveTimer = 0;
+  private conciergeWasNear = false;
   private rooftop!: RooftopResult;
   private marqueeGlowMats: THREE.MeshStandardMaterial[] = [];
   private updateSuiteFurniture!: (dt: number, elapsed: number, playerPos: THREE.Vector3) => void;
@@ -510,6 +513,7 @@ export class HotelBuilder {
       radius: 3.4,
       onInteract: () => {
         this.sound.playElevatorDing();
+        this.conciergeTalkTimer = 4.6;
         this.callbacks.onShowToast('Arthur — Concierge', tips[tipIndex % tips.length]);
         tipIndex++;
       },
@@ -1412,11 +1416,30 @@ export class HotelBuilder {
     this.curtainL.rotation.y = sway;
     this.curtainR.rotation.y = -sway;
 
-    // 2. Concierge idle breathing & warm wave when player approaches reception
+    // 2. Concierge rich mocap cycle: greet wave, listen, talk on interact, desk work/look/breathe
     this.conciergeHead.rotation.y = Math.sin(elapsed * 0.9) * 0.2;
     const distConcierge = Math.hypot(playerPos.x, playerPos.z + 10.5);
-    const waving = playerPos.y < 2.5 && distConcierge < 7.5;
-    this.conciergeSetAction?.(waving ? 'wave' : 'idle');
+    const nearConcierge = playerPos.y < 2.5 && distConcierge < 7.5;
+    if (nearConcierge && !this.conciergeWasNear) {
+      this.conciergeWaveTimer = 2.3;
+    }
+    this.conciergeWasNear = nearConcierge;
+    if (this.conciergeTalkTimer > 0) this.conciergeTalkTimer -= dt;
+    if (this.conciergeWaveTimer > 0) this.conciergeWaveTimer -= dt;
+
+    let conciergeAction: string;
+    if (this.conciergeTalkTimer > 0) {
+      conciergeAction = 'talk';
+    } else if (this.conciergeWaveTimer > 0) {
+      conciergeAction = 'wave';
+    } else if (playerPos.y < 2.5 && distConcierge < 4.8) {
+      conciergeAction = 'listen';
+    } else {
+      const idleCycle = ['work_table', 'idle_look_around', 'idle_breathe'];
+      conciergeAction = idleCycle[Math.floor(elapsed / 11) % idleCycle.length];
+    }
+    this.conciergeSetAction?.(conciergeAction);
+    const waving = conciergeAction === 'wave';
     const targetWaveZ = waving ? 2.45 + Math.sin(elapsed * 7.5) * 0.22 : 0;
     this.conciergeArmR.rotation.z = THREE.MathUtils.lerp(
       this.conciergeArmR.rotation.z,

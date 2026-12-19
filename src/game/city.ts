@@ -87,6 +87,12 @@ export class CityBuilder {
 
   private readonly vehicles: DrivableVehicle[] = [];
   private readonly pedestrians: Pedestrian[] = [];
+  private readonly ambientCitizens: {
+    setAction?: (action: string) => void;
+    cycle: string[];
+    period: number;
+    phase: number;
+  }[] = [];
   private readonly fountainDrops: FountainDrop[] = [];
   private readonly buildingMats: THREE.MeshStandardMaterial[] = [];
   private readonly neonSignMats: THREE.MeshStandardMaterial[] = [];
@@ -668,6 +674,23 @@ export class CityBuilder {
       this.group.add(b);
       this.addSolid(bx - 0.9, bx + 0.9, 0, 0.85, bz - 0.9, bz + 0.9);
 
+      // Add seated ambient citizens on right side of Bench #0 and #3 (left stays open for player!)
+      if (idx === 0 || idx === 3) {
+        const seated = createRealisticStandingPerson({
+          gender: idx === 0 ? 'female' : 'male',
+          skinHex: '#e6b894',
+          hairHex: '#33241a',
+          topHex: idx === 0 ? '#4d6f8a' : '#2f3d52',
+          bottomHex: '#232833',
+          avatarId: idx === 0 ? 'Female_Adult_02' : 'Business_Male_02',
+          idleClip: 'sit_chair_idle',
+          seatYOffset: -0.04,
+          priority: 2,
+        });
+        seated.group.position.set(0.54, 0, 0.08);
+        b.add(seated.group);
+      }
+
       const forwardX = Math.sin(rot);
       const forwardZ = Math.cos(rot);
       this.interactables.push({
@@ -683,6 +706,69 @@ export class CityBuilder {
           );
         },
       });
+    });
+
+    // === AMBIENT PLAZA SOCIAL CITIZENS (CHATTING PAIR + PHONE/COFFEE) ===
+    const chatA = createRealisticStandingPerson({
+      gender: 'female',
+      skinHex: '#e8bc98',
+      hairHex: '#3a2216',
+      topHex: '#9c4b5c',
+      bottomHex: '#242934',
+      avatarId: 'Female_Party_02',
+      idleClip: 'talk',
+      disableLookAt: true,
+      priority: 2,
+    });
+    chatA.group.position.set(-2.8, 0.1, 46.2);
+    chatA.group.rotation.y = Math.PI * 0.44;
+    this.group.add(chatA.group);
+    this.ambientCitizens.push({
+      setAction: chatA.setAction,
+      cycle: ['talk', 'listen'],
+      period: 7.5,
+      phase: 0,
+    });
+
+    const chatB = createRealisticStandingPerson({
+      gender: 'male',
+      skinHex: '#d9a47c',
+      hairHex: '#241c17',
+      topHex: '#364d68',
+      bottomHex: '#232833',
+      avatarId: 'Male_Adult_04',
+      idleClip: 'listen',
+      disableLookAt: true,
+      priority: 2,
+    });
+    chatB.group.position.set(-1.6, 0.1, 46.4);
+    chatB.group.rotation.y = -Math.PI * 0.56;
+    this.group.add(chatB.group);
+    this.ambientCitizens.push({
+      setAction: chatB.setAction,
+      cycle: ['listen', 'talk'],
+      period: 7.5,
+      phase: 0,
+    });
+
+    const plazaPhone = createRealisticStandingPerson({
+      gender: 'female',
+      skinHex: '#ebbf9b',
+      hairHex: '#2a1d15',
+      topHex: '#2f3d4c',
+      bottomHex: '#1f232c',
+      avatarId: 'Business_Female_03',
+      idleClip: 'phone_talk',
+      priority: 2,
+    });
+    plazaPhone.group.position.set(4.4, 0.1, 46.5);
+    plazaPhone.group.rotation.y = -0.35;
+    this.group.add(plazaPhone.group);
+    this.ambientCitizens.push({
+      setAction: plazaPhone.setAction,
+      cycle: ['phone_talk', 'drink', 'idle_look_around'],
+      period: 9.5,
+      phase: 1.5,
     });
 
     // === STYLIZED PARK TREES ===
@@ -2232,6 +2318,12 @@ export class CityBuilder {
       p.rightLeg.rotation.x = -swing;
       p.leftArm.rotation.x = -swing * 0.7;
       p.rightArm.rotation.x = swing * 0.7;
+    }
+
+    for (let i = 0; i < this.ambientCitizens.length; i++) {
+      const c = this.ambientCitizens[i];
+      const idx = Math.floor((elapsed + c.phase) / c.period) % c.cycle.length;
+      c.setAction?.(c.cycle[idx]);
     }
 
     // 7. Walk-in Downtown Shops & Aurelia Police Precinct

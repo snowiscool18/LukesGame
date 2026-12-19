@@ -72,6 +72,9 @@ export function buildLuxuryRooftopLounge(
   const fireSprites: { sprite: THREE.Sprite; phase: number; baseScale: number }[] = [];
   const sunbathers: SunbatherHandle[] = [];
   let bartender!: StandingPersonHandle;
+  let bartenderTalkTimer = 0;
+  let bartenderWaveTimer = 0;
+  let bartenderWasNear = false;
 
   const addCol = (minX: number, maxX: number, minY: number, maxY: number, minZ: number, maxZ: number) => {
     colliders.push({ minX, maxX, minY, maxY, minZ, maxZ, active: true, surface: 'wood' });
@@ -666,6 +669,7 @@ export function buildLuxuryRooftopLounge(
     radius: 3.3,
     onInteract: () => {
       sound.playShopBell();
+      bartenderTalkTimer = 4.0;
       callbacks.onGiveItem('sunset-spritz');
     },
   });
@@ -751,8 +755,27 @@ export function buildLuxuryRooftopLounge(
       }
       bartender.head.rotation.y = Math.sin(elapsed * 0.85) * 0.22;
       const distBar = Math.hypot(playerPos.x - (barX + 1.2), playerPos.z - 4.0);
-      const barWave = Math.abs(playerPos.y - y0) < 2.2 && distBar < 5.5;
-      bartender.setAction?.(barWave ? 'wave' : 'idle_breathe');
+      const nearBar = Math.abs(playerPos.y - y0) < 2.2 && distBar < 5.5;
+      if (nearBar && !bartenderWasNear) {
+        bartenderWaveTimer = 2.2;
+      }
+      bartenderWasNear = nearBar;
+      if (bartenderTalkTimer > 0) bartenderTalkTimer -= dt;
+      if (bartenderWaveTimer > 0) bartenderWaveTimer -= dt;
+
+      let barAction: string;
+      if (bartenderTalkTimer > 0) {
+        barAction = 'talk';
+      } else if (bartenderWaveTimer > 0) {
+        barAction = 'wave';
+      } else if (Math.abs(playerPos.y - y0) < 2.2 && distBar < 4.2) {
+        barAction = 'listen';
+      } else {
+        const barCycle = ['idle_breathe', 'work_table', 'idle_look_around'];
+        barAction = barCycle[Math.floor((elapsed + 3.0) / 10) % barCycle.length];
+      }
+      bartender.setAction?.(barAction);
+      const barWave = barAction === 'wave';
       const targetBarZ = barWave ? 2.4 + Math.sin(elapsed * 7.2) * 0.22 : 0;
       bartender.rightArm.rotation.z = THREE.MathUtils.lerp(
         bartender.rightArm.rotation.z,

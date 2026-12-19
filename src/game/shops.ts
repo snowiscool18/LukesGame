@@ -67,6 +67,10 @@ interface AnimatedNpc {
   posX: number;
   posZ: number;
   phase: number;
+  shopIdx: number;
+  waveTimer: number;
+  talkTimer: number;
+  wasNear: boolean;
   setAction?: (action: string) => void;
 }
 
@@ -519,6 +523,10 @@ export class ShopsBuilder {
       posX: x,
       posZ: z,
       phase: idx * 1.4,
+      shopIdx: idx,
+      waveTimer: 0,
+      talkTimer: 0,
+      wasNear: false,
       setAction: person.setAction,
     });
   }
@@ -537,6 +545,7 @@ export class ShopsBuilder {
     hasSkirt = false
   ): void {
     const PATRON_AVATARS = ['Female_Adult_05', 'Male_Adult_01', 'Male_Adult_12'];
+    const PATRON_CLIPS = ['phone_text', 'drink', 'phone_talk'];
     const pIdx = this.patronCount++;
     const patronId = PATRON_AVATARS[pIdx % PATRON_AVATARS.length];
     const person = createRealisticStandingPerson({
@@ -549,7 +558,7 @@ export class ShopsBuilder {
       hasSkirt,
       highDetail: false,
       avatarId: patronId,
-      idleClip: pIdx === 1 ? 'phone_text' : 'idle_look_around',
+      idleClip: PATRON_CLIPS[pIdx % PATRON_CLIPS.length],
       priority: 2,
     });
     person.group.position.set(x, 0.04, z);
@@ -2157,13 +2166,35 @@ export class ShopsBuilder {
       d.collider.active = d.openAmount < 0.55;
     }
 
-    // 2. Friendly shopkeeper idle animation & smooth wave
+    // 2. Friendly shopkeeper wave/listen/talk/idle mocap state machine
     for (let i = 0; i < this.npcs.length; i++) {
       const n = this.npcs[i];
       n.head.rotation.y = Math.sin(elapsed * 0.9 + n.phase) * 0.22;
       const dist = Math.hypot(playerPos.x - n.posX, playerPos.z - n.posZ);
-      const waving = !isDriving && dist < 5.5 && playerPos.y < 3;
-      n.setAction?.(waving ? 'wave' : 'idle');
+      const near = !isDriving && dist < 5.5 && playerPos.y < 3;
+      if (near && !n.wasNear) {
+        n.waveTimer = 2.2;
+      }
+      n.wasNear = near;
+      if (!isDriving && dist < 2.6 && playerPos.y < 3 && n.talkTimer <= 0) {
+        n.talkTimer = 3.6;
+      }
+      if (n.waveTimer > 0) n.waveTimer -= dt;
+      if (n.talkTimer > 0) n.talkTimer -= dt;
+
+      let act: string;
+      if (n.talkTimer > 0) {
+        act = 'talk';
+      } else if (n.waveTimer > 0) {
+        act = 'wave';
+      } else if (near) {
+        act = 'listen';
+      } else {
+        const idleCycle = ['idle_breathe', 'work_table', 'idle_look_around'];
+        act = idleCycle[Math.floor((elapsed + n.phase * 3) / 10) % idleCycle.length];
+      }
+      n.setAction?.(act);
+      const waving = act === 'wave';
       const targetArmZ = waving ? 2.4 + Math.sin(elapsed * 7.2 + n.phase) * 0.22 : 0;
       n.armR.rotation.z = THREE.MathUtils.lerp(n.armR.rotation.z, targetArmZ, Math.min(1, dt * 8));
     }

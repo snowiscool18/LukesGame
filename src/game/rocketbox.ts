@@ -26,6 +26,8 @@ export interface RocketboxStandingOpts {
   smileAmount?: number;
   sunglasses?: 'aviator' | 'cateye' | 'none';
   phase?: number;
+  seatYOffset?: number;
+  disableLookAt?: boolean;
   accessories?: RocketboxHeadAccessoryHooks;
 }
 
@@ -90,6 +92,8 @@ const PRIORITY_1_AVATARS = [
   'Police_Male_07',
   'Chef_Female_01',
 ];
+
+const HIGH_RES_AVATARS = new Set<string>(PRIORITY_1_AVATARS);
 
 const PRIORITY_2_AVATARS = [
   'Business_Female_01',
@@ -201,8 +205,188 @@ function measureRig(root: THREE.Object3D): { legLength: number; hipHeight: numbe
   return result ?? { legLength: MALE_LEG_LEN, hipHeight: 0.9 };
 }
 
-function polishMaterials(root: THREE.Object3D): void {
-  const seen = new Set<THREE.Material>();
+interface HumanShaderOpts {
+  isHead: boolean;
+  isHero: boolean;
+}
+
+const HUMAN_SSS_COMMON_GLSL = /* glsl */ `
+#include <common>
+uniform float uHumanSkinSss;
+uniform float uHumanIsHead;
+uniform float uHumanSkinSheen;
+float computeHumanSkinMask( vec3 linearAlbedo ) {
+  vec3 srgb = pow( max( linearAlbedo, vec3( 0.0001 ) ), vec3( 1.0 / 2.2 ) );
+  float rg = srgb.r - srgb.g;
+  float gb = srgb.g - srgb.b;
+  float rb = srgb.r - srgb.b;
+  float sat = rb / max( srgb.r, 0.001 );
+  float warm = smoothstep( 0.015, 0.055, rg ) * smoothstep( 0.010, 0.050, gb );
+  float ratio = rg / max( rb, 0.001 );
+  float hueOk = smoothstep( 0.40, 0.49, ratio ) * ( 1.0 - smoothstep( 0.70, 0.82, ratio ) );
+  float satOk = smoothstep( 0.09, 0.17, sat ) * ( 1.0 - smoothstep( 0.56, 0.70, sat ) );
+  float lumOk = smoothstep( 0.14, 0.26, srgb.r );
+  return warm * hueOk * satOk * lumOk;
+}
+`;
+
+const HUMAN_DIRECT_DIFFUSE_TARGET =
+  'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );';
+
+const HUMAN_DIRECT_DIFFUSE_SSS_GLSL = /* glsl */ `
+reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
+if ( uHumanSkinSss > 0.0 ) {
+  float sssMask = computeHumanSkinMask( material.diffuseColor );
+  if ( sssMask > 0.01 ) {
+    float rawNL = dot( geometryNormal, directLight.direction );
+    float sssWrap = saturate( ( rawNL + 0.38 ) / 1.38 );
+    float wrapDelta = max( 0.0, sssWrap - dotNL );
+    float terminator = smoothstep( -0.34, 0.16, rawNL ) * ( 1.0 - smoothstep( 0.08, 0.68, rawNL ) );
+    float backRim = pow( saturate( dot( geometryViewDir, -directLight.direction ) ), 2.4 )
+                  * pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 1.7 );
+    vec3 dermisTint = vec3( 1.0, 0.36, 0.18 );
+    reflectedLight.directDiffuse += directLight.color * material.diffuseColor * RECIPROCAL_PI
+      * dermisTint * ( terminator * 0.38 + wrapDelta * 0.26 + backRim * 0.34 )
+      * uHumanSkinSss * sssMask;
+  }
+}
+`;
+
+const HUMAN_PHYS_MOD_GLSL = /* glsl */ `
+#include <lights_physical_fragment>
+float rbSkinMask = computeHumanSkinMask( material.diffuseColor );
+float rbEyeMask = 0.0;
+float rbLipMask = 0.0;
+#ifdef USE_MAP
+  if ( uHumanIsHead > 0.5 ) {
+    // Rocketbox standardized head UV: bottom-left eyeball island & center mouth/lip region
+    rbEyeMask = step( 0.18, vMapUv.x ) * step( vMapUv.x, 0.37 ) * step( 0.82, vMapUv.y );
+    rbLipMask = smoothstep( 0.43, 0.46, vMapUv.x ) * ( 1.0 - smoothstep( 0.54, 0.57, vMapUv.x ) )
+              * smoothstep( 0.37, 0.39, vMapUv.y ) * ( 1.0 - smoothstep( 0.425, 0.445, vMapUv.y ) );
+  }
+#endif
+rbSkinMask *= ( 1.0 - rbEyeMask );
+#ifdef USE_CLEARCOAT
+  material.clearcoat = 0.14 * rbSkinMask;
+  material.clearcoatRoughness = 0.40;
+  if ( rbLipMask > 0.01 ) {
+    material.clearcoat = mix( material.clearcoat, 0.42, rbLipMask );
+    material.clearcoatRoughness = mix( material.clearcoatRoughness, 0.22, rbLipMask );
+  }
+  if ( rbEyeMask > 0.5 ) {
+    material.clearcoat = 0.98;
+    material.clearcoatRoughness = 0.05;
+    material.roughness = min( material.roughness, 0.12 );
+  }
+#endif
+#ifdef USE_SHEEN
+  material.sheenColor = vec3( 1.0, 0.84, 0.76 ) * ( uHumanSkinSheen * rbSkinMask );
+#endif
+`;
+
+function applyHumanPhysicalShader(
+  mat: THREE.MeshPhysicalMaterial,
+  opts: HumanShaderOpts
+): void {
+  mat.userData.rbShaderOpts = opts;
+  mat.customProgramCacheKey = () => (opts.isHead ? 'rb_phys_head_v2' : 'rb_phys_body_v2');
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uHumanSkinSss = { value: opts.isHero ? 1.0 : 0.85 };
+    shader.uniforms.uHumanIsHead = { value: opts.isHead ? 1.0 : 0.0 };
+    shader.uniforms.uHumanSkinSheen = { value: opts.isHero ? 0.34 : 0.24 };
+
+    const src = shader.fragmentShader;
+    const parsChunk = THREE.ShaderChunk.lights_physical_pars_fragment;
+    if (
+      !src.includes('#include <common>') ||
+      !src.includes('#include <lights_physical_pars_fragment>') ||
+      !src.includes('#include <lights_physical_fragment>') ||
+      !parsChunk.includes(HUMAN_DIRECT_DIFFUSE_TARGET)
+    ) {
+      console.warn('[Rocketbox] Shader chunk mismatch; skipping skin SSS patch for', mat.name);
+      return;
+    }
+
+    const patchedPars = parsChunk.replace(
+      HUMAN_DIRECT_DIFFUSE_TARGET,
+      HUMAN_DIRECT_DIFFUSE_SSS_GLSL
+    );
+    let patched = src.replace('#include <common>', HUMAN_SSS_COMMON_GLSL);
+    patched = patched.replace('#include <lights_physical_pars_fragment>', patchedPars);
+    patched = patched.replace('#include <lights_physical_fragment>', HUMAN_PHYS_MOD_GLSL);
+    shader.fragmentShader = patched;
+  };
+}
+
+function upgradeToHumanPhysicalMaterial(
+  std: THREE.MeshStandardMaterial,
+  isHero: boolean
+): THREE.MeshPhysicalMaterial {
+  const name = std.name || '';
+  const isHead = /head/i.test(name);
+  const isEquip = /equp|equip|pistol|gun|metal/i.test(name);
+  const aniso = isHero ? 8 : 4;
+
+  if (std.map) std.map.anisotropy = aniso;
+  if (std.normalMap) std.normalMap.anisotropy = aniso;
+  if (std.roughnessMap) std.roughnessMap.anisotropy = aniso;
+
+  const phys = new THREE.MeshPhysicalMaterial({
+    name,
+    color: std.color.clone(),
+    map: std.map,
+    normalMap: std.normalMap,
+    normalScale: std.normalScale ? std.normalScale.clone() : new THREE.Vector2(1, 1),
+    roughnessMap: std.roughnessMap,
+    metalnessMap: std.metalnessMap,
+    aoMap: std.aoMap,
+    aoMapIntensity: std.aoMapIntensity,
+    emissive: std.emissive.clone(),
+    emissiveMap: std.emissiveMap,
+    emissiveIntensity: std.emissiveIntensity,
+    roughness: std.roughness,
+    metalness: std.metalness,
+    side: std.side,
+    vertexColors: std.vertexColors,
+    alphaTest: std.alphaTest,
+    transparent: std.transparent,
+    opacity: std.opacity,
+    depthWrite: std.depthWrite,
+    ior: 1.4,
+    specularIntensity: 0.85,
+    envMapIntensity: isHero ? 0.82 : 0.74,
+  });
+
+  if (!isEquip) {
+    phys.clearcoat = 0.01;
+    phys.clearcoatRoughness = 0.40;
+    phys.sheen = 1.0;
+    phys.sheenRoughness = 0.64;
+    // Zero fallback sheen prevents washing out dark suits/uniforms if unpatched
+    phys.sheenColor = new THREE.Color('#000000');
+    applyHumanPhysicalShader(phys, { isHead, isHero });
+  }
+  phys.needsUpdate = true;
+  return phys;
+}
+
+function cloneHumanPhysicalMaterial(
+  src: THREE.Material,
+  newMap: THREE.Texture
+): THREE.Material {
+  const cloned = src.clone();
+  const std = cloned as THREE.MeshStandardMaterial;
+  std.map = newMap;
+  if (cloned instanceof THREE.MeshPhysicalMaterial && src.userData.rbShaderOpts) {
+    applyHumanPhysicalShader(cloned, src.userData.rbShaderOpts as HumanShaderOpts);
+  }
+  std.needsUpdate = true;
+  return cloned;
+}
+
+function polishMaterials(root: THREE.Object3D, isHero: boolean): void {
+  const upgraded = new Map<THREE.Material, THREE.Material>();
+  const aniso = isHero ? 8 : 4;
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -212,12 +396,13 @@ function polishMaterials(root: THREE.Object3D): void {
       // KHR_mesh_quantization & bone motion shift vertices away from static bind bounds
       mesh.frustumCulled = false;
     }
-    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    for (const m of mats) {
-      if (!m || seen.has(m)) continue;
-      seen.add(m);
+
+    const convert = (m: THREE.Material): THREE.Material => {
+      if (!m) return m;
+      const existing = upgraded.get(m);
+      if (existing) return existing;
       const std = m as THREE.MeshStandardMaterial;
-      if (!std.isMeshStandardMaterial) continue;
+      if (!std.isMeshStandardMaterial) return m;
 
       const isHairOrOpacity =
         std.transparent || /opacity|hair|lash|glass/i.test(std.name || '');
@@ -225,7 +410,11 @@ function polishMaterials(root: THREE.Object3D): void {
       if (isHairOrOpacity && /glass/i.test(std.name || '')) {
         std.envMapIntensity = 1.4;
         std.side = THREE.DoubleSide;
-      } else if (isHairOrOpacity) {
+        std.needsUpdate = true;
+        upgraded.set(m, std);
+        return std;
+      }
+      if (isHairOrOpacity) {
         // Crisp alpha cutout avoids back-to-front hair-card sorting glitches
         std.side = THREE.DoubleSide;
         std.alphaTest = Math.max(std.alphaTest || 0, 0.36);
@@ -234,16 +423,20 @@ function polishMaterials(root: THREE.Object3D): void {
         std.roughness = Math.max(std.roughness ?? 0.65, 0.68);
         std.metalness = 0.0;
         std.envMapIntensity = 0.55;
-      } else {
-        std.envMapIntensity = 0.72;
-        if (std.normalMap) {
-          std.normalScale.set(1, 1);
-        }
-        if (std.map) {
-          std.map.anisotropy = 4;
-        }
+        if (std.map) std.map.anisotropy = aniso;
+        std.needsUpdate = true;
+        upgraded.set(m, std);
+        return std;
       }
-      std.needsUpdate = true;
+      const phys = upgradeToHumanPhysicalMaterial(std, isHero);
+      upgraded.set(m, phys);
+      return phys;
+    };
+
+    if (Array.isArray(mesh.material)) {
+      mesh.material = mesh.material.map(convert);
+    } else if (mesh.material) {
+      mesh.material = convert(mesh.material);
     }
   });
 }
@@ -253,16 +446,19 @@ function loadAvatarTemplate(avatarId: string, priority: 1 | 2 = 2): Promise<Load
   const existing = templateCache.get(avatarId);
   if (existing) return existing;
 
+  const isHero = HIGH_RES_AVATARS.has(avatarId);
+  const tier = isHero ? 'high' : 'mid';
+
   const p = (async (): Promise<LoadedTemplate | null> => {
     try {
       const loader = await getLoader();
       let gltf: GLTF | null = null;
       await runWithLimit(priority, async () => {
-        gltf = await loader.loadAsync(`${assetBaseUrl}/${encodeURIComponent(avatarId)}.mid.glb`);
+        gltf = await loader.loadAsync(`${assetBaseUrl}/${encodeURIComponent(avatarId)}.${tier}.glb`);
       });
       if (!gltf) return null;
       const scene = (gltf as GLTF).scene;
-      polishMaterials(scene);
+      polishMaterials(scene, isHero);
 
       const bonesByKey = new Map<string, string>();
       scene.traverse((o) => {
@@ -518,7 +714,7 @@ const SUNBATHER_PRESETS: Record<0 | 1 | 2, SunbatherStylePreset> = {
     bikiniTargetHue: 43,
     bikiniSatMul: 1.08,
     bikiniValMul: 1.24,
-    skinMul: [1.02, 1.01, 0.99],
+    skinMul: [1, 1, 1],
     hairMul: [1, 1, 1],
     recolorHair: false,
   },
@@ -546,7 +742,7 @@ function makeRecoloredTexture(canvas: HTMLCanvasElement, src: THREE.Texture): TH
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = src.wrapS;
   tex.wrapT = src.wrapT;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tex;
 }
@@ -639,16 +835,14 @@ function applySunbatherVariantMaps(root: THREE.Object3D, pose: 0 | 1 | 2): void 
         }
       }
       if (cached!.body) {
-        const cloned = origMat.clone();
-        cloned.map = cached!.body;
-        cloned.envMapIntensity = 0.78;
-        cloned.needsUpdate = true;
+        const cloned = cloneHumanPhysicalMaterial(origMat, cached!.body) as THREE.MeshStandardMaterial;
+        cloned.envMapIntensity = 0.82;
         mesh.material = cloned;
       }
     } else if (mName.includes('head')) {
-      // Skip expensive 1024x1024 head loop for natural blonde pose 2 (uses studio original directly!)
+      // Skip expensive 2048x2048 head loop for natural blonde pose 2 (uses studio original directly!)
       if (!preset.recolorHair) {
-        origMat.envMapIntensity = 0.72;
+        origMat.envMapIntensity = 0.82;
         return;
       }
       if (!cached!.head) {
@@ -717,10 +911,8 @@ function applySunbatherVariantMaps(root: THREE.Object3D, pose: 0 | 1 | 2): void 
         }
       }
       if (cached!.head) {
-        const cloned = origMat.clone();
-        cloned.map = cached!.head;
-        cloned.envMapIntensity = 0.72;
-        cloned.needsUpdate = true;
+        const cloned = cloneHumanPhysicalMaterial(origMat, cached!.head) as THREE.MeshStandardMaterial;
+        cloned.envMapIntensity = 0.82;
         mesh.material = cloned;
       }
     }
@@ -893,7 +1085,167 @@ function poseSunbatherOnLounger(
 }
 
 // ============================================================================
-// RUNTIME HUMAN MANAGER (BLINKING, SMILES, DISTANCE-CULLED 60 FPS UPDATES)
+// CONTACT SHADOW DISC & LIGHTWEIGHT HANDHELD PROPS
+// ============================================================================
+
+let cachedContactShadowMat: THREE.MeshBasicMaterial | null = null;
+let cachedContactShadowGeo: THREE.CircleGeometry | null = null;
+
+function createContactShadowMesh(isSeated: boolean): THREE.Mesh {
+  if (!cachedContactShadowMat) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+      grad.addColorStop(0.0, 'rgba(12, 16, 24, 0.44)');
+      grad.addColorStop(0.45, 'rgba(12, 16, 24, 0.18)');
+      grad.addColorStop(1.0, 'rgba(12, 16, 24, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 128, 128);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    cachedContactShadowMat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+  }
+  if (!cachedContactShadowGeo) {
+    cachedContactShadowGeo = new THREE.CircleGeometry(0.42, 20);
+    cachedContactShadowGeo.rotateX(-Math.PI / 2);
+  }
+  const mesh = new THREE.Mesh(cachedContactShadowGeo, cachedContactShadowMat);
+  mesh.position.set(0, 0.008, isSeated ? 0.28 : 0);
+  if (isSeated) mesh.scale.setScalar(0.85);
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
+interface PropResources {
+  phoneBodyGeo: THREE.BoxGeometry;
+  phoneBodyMat: THREE.MeshStandardMaterial;
+  phoneScreenGeo: THREE.PlaneGeometry;
+  phoneScreenMat: THREE.MeshStandardMaterial;
+  cupGeo: THREE.CylinderGeometry;
+  cupMat: THREE.MeshStandardMaterial;
+  sleeveGeo: THREE.CylinderGeometry;
+  sleeveMat: THREE.MeshStandardMaterial;
+  lidGeo: THREE.CylinderGeometry;
+  lidMat: THREE.MeshStandardMaterial;
+  paperGeo: THREE.BoxGeometry;
+  paperMat: THREE.MeshStandardMaterial;
+}
+
+let cachedPropRes: PropResources | null = null;
+
+function getPropResources(): PropResources {
+  if (cachedPropRes) return cachedPropRes;
+  const pCanvas = document.createElement('canvas');
+  pCanvas.width = 256;
+  pCanvas.height = 256;
+  const ctx = pCanvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#ede8dc';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#252a33';
+    ctx.fillRect(16, 16, 224, 24);
+    ctx.fillStyle = '#ede8dc';
+    ctx.font = 'bold 14px Georgia, serif';
+    ctx.fillText('AURELIA CHRONICLE', 42, 33);
+    ctx.fillStyle = '#5a5f68';
+    for (let col = 0; col < 3; col++) {
+      const cx = 18 + col * 76;
+      for (let row = 0; row < 18; row++) {
+        if (col === 0 && row < 5) continue;
+        ctx.fillRect(cx, 54 + row * 10, 62 - (row % 3) * 8, 4);
+      }
+    }
+    ctx.fillStyle = '#6c7d94';
+    ctx.fillRect(18, 54, 62, 42);
+  }
+  const paperTex = new THREE.CanvasTexture(pCanvas);
+  paperTex.colorSpace = THREE.SRGBColorSpace;
+  paperTex.needsUpdate = true;
+
+  cachedPropRes = {
+    phoneBodyGeo: new THREE.BoxGeometry(0.068, 0.135, 0.009),
+    phoneBodyMat: new THREE.MeshStandardMaterial({
+      color: '#1b2029',
+      metalness: 0.78,
+      roughness: 0.24,
+    }),
+    phoneScreenGeo: new THREE.PlaneGeometry(0.06, 0.122),
+    phoneScreenMat: new THREE.MeshStandardMaterial({
+      color: '#3e78ad',
+      emissive: '#6cb8ff',
+      emissiveIntensity: 0.45,
+      roughness: 0.12,
+    }),
+    cupGeo: new THREE.CylinderGeometry(0.042, 0.032, 0.115, 12),
+    cupMat: new THREE.MeshStandardMaterial({ color: '#f2eee6', roughness: 0.65 }),
+    sleeveGeo: new THREE.CylinderGeometry(0.039, 0.035, 0.048, 12),
+    sleeveMat: new THREE.MeshStandardMaterial({ color: '#a87d54', roughness: 0.9 }),
+    lidGeo: new THREE.CylinderGeometry(0.044, 0.044, 0.016, 12),
+    lidMat: new THREE.MeshStandardMaterial({ color: '#2b2422', roughness: 0.48 }),
+    paperGeo: new THREE.BoxGeometry(0.28, 0.34, 0.012),
+    paperMat: new THREE.MeshStandardMaterial({ map: paperTex, roughness: 0.92 }),
+  };
+  return cachedPropRes;
+}
+
+function attachHandheldProps(
+  rHandBone?: THREE.Object3D,
+  lHandBone?: THREE.Object3D
+): { phoneProp?: THREE.Group; cupProp?: THREE.Group; paperProp?: THREE.Group } {
+  const res = getPropResources();
+  let phoneProp: THREE.Group | undefined;
+  let cupProp: THREE.Group | undefined;
+  let paperProp: THREE.Group | undefined;
+
+  if (rHandBone) {
+    phoneProp = new THREE.Group();
+    const body = new THREE.Mesh(res.phoneBodyGeo, res.phoneBodyMat);
+    const screen = new THREE.Mesh(res.phoneScreenGeo, res.phoneScreenMat);
+    screen.position.z = 0.0049;
+    phoneProp.add(body, screen);
+    phoneProp.position.set(0.088, 0.025, 0.008);
+    phoneProp.rotation.set(0.18, -0.35, -Math.PI / 2);
+    phoneProp.visible = false;
+    rHandBone.add(phoneProp);
+
+    cupProp = new THREE.Group();
+    const cup = new THREE.Mesh(res.cupGeo, res.cupMat);
+    const sleeve = new THREE.Mesh(res.sleeveGeo, res.sleeveMat);
+    sleeve.position.y = -0.006;
+    const lid = new THREE.Mesh(res.lidGeo, res.lidMat);
+    lid.position.y = 0.062;
+    cupProp.add(cup, sleeve, lid);
+    cupProp.position.set(0.082, 0.028, 0.012);
+    cupProp.rotation.set(0.12, Math.PI, Math.PI / 2);
+    cupProp.visible = false;
+    rHandBone.add(cupProp);
+  }
+
+  if (lHandBone) {
+    paperProp = new THREE.Group();
+    const paper = new THREE.Mesh(res.paperGeo, res.paperMat);
+    paperProp.add(paper);
+    paperProp.position.set(0.09, 0.022, 0.03);
+    paperProp.rotation.set(-0.2, 0.35, Math.PI / 2);
+    paperProp.visible = false;
+    lHandBone.add(paperProp);
+  }
+
+  return { phoneProp, cupProp, paperProp };
+}
+
+// ============================================================================
+// RUNTIME HUMAN MANAGER (BLINKING, SMILES, LOOK-AT, SPEECH, DISTANCE CULLING)
 // ============================================================================
 
 interface MorphTargetRef {
@@ -916,8 +1268,15 @@ interface ManagedStanding {
   blinkTimer: number;
   blinking: number;
   accumDt: number;
+  neckBone?: THREE.Object3D;
   headBone?: THREE.Object3D;
   lookBias: number;
+  smoothLookYaw: number;
+  smoothLookPitch: number;
+  disableLookAt: boolean;
+  phoneProp?: THREE.Group;
+  cupProp?: THREE.Group;
+  paperProp?: THREE.Group;
 }
 
 interface ManagedSunbather {
@@ -937,6 +1296,10 @@ type ManagedHuman = ManagedStanding | ManagedSunbather;
 const managedHumans: ManagedHuman[] = [];
 const _tmpWorldPos = new THREE.Vector3();
 const _tmpOscQ = new THREE.Quaternion();
+const _tmpLookInv = new THREE.Matrix4();
+const _tmpLocalPlayer = new THREE.Vector3();
+const _tmpLookAxisYaw = new THREE.Vector3(1, 0, 0);
+const _tmpLookAxisPitch = new THREE.Vector3(0, 0, 1);
 
 function collectMorphs(root: THREE.Object3D): Map<string, MorphTargetRef[]> {
   const morphs = new Map<string, MorphTargetRef[]>();
@@ -1014,8 +1377,63 @@ export function updateAllRocketboxHumans(
         h.accumDt = 0;
       }
       h.mixer.update(stepDt);
+
       if (!farMid) {
-        const smile = h.targetName === 'wave' ? Math.max(h.smileAmount, 0.34) : h.smileAmount;
+        // Natural head & neck look-at tracking toward nearby player
+        let targetYaw = h.lookBias;
+        let targetPitch = 0;
+        if (
+          distSq < 9 * 9 &&
+          !h.disableLookAt &&
+          h.currentName !== 'phone_text' &&
+          h.currentName !== 'newspaper'
+        ) {
+          _tmpLookInv.copy(h.root.matrixWorld).invert();
+          _tmpLocalPlayer.set(playerPos.x, playerPos.y + 1.55, playerPos.z).applyMatrix4(_tmpLookInv);
+          const localDistXZ = Math.hypot(_tmpLocalPlayer.x, _tmpLocalPlayer.z);
+          if (localDistXZ > 0.25) {
+            const yaw = Math.atan2(_tmpLocalPlayer.x, _tmpLocalPlayer.z);
+            if (Math.abs(yaw) < 1.3) {
+              targetYaw = THREE.MathUtils.clamp(yaw, -0.52, 0.52);
+              const pitch = Math.atan2(_tmpLocalPlayer.y - 1.58, localDistXZ);
+              targetPitch = THREE.MathUtils.clamp(pitch, -0.2, 0.2);
+            }
+          }
+        }
+        const damp = Math.min(1, stepDt * 5.0);
+        h.smoothLookYaw += (targetYaw - h.smoothLookYaw) * damp;
+        h.smoothLookPitch += (targetPitch - h.smoothLookPitch) * damp;
+        if (Math.abs(h.smoothLookYaw) > 0.003 || Math.abs(h.smoothLookPitch) > 0.003) {
+          if (h.neckBone) {
+            _tmpOscQ.setFromAxisAngle(_tmpLookAxisYaw, h.smoothLookYaw * 0.35);
+            h.neckBone.quaternion.multiply(_tmpOscQ);
+            _tmpOscQ.setFromAxisAngle(_tmpLookAxisPitch, -h.smoothLookPitch * 0.35);
+            h.neckBone.quaternion.multiply(_tmpOscQ);
+          }
+          if (h.headBone) {
+            _tmpOscQ.setFromAxisAngle(_tmpLookAxisYaw, h.smoothLookYaw * 0.65);
+            h.headBone.quaternion.multiply(_tmpOscQ);
+            _tmpOscQ.setFromAxisAngle(_tmpLookAxisPitch, -h.smoothLookPitch * 0.65);
+            h.headBone.quaternion.multiply(_tmpOscQ);
+          }
+        }
+
+        // ARKit lip/jaw speech micro-animation during active dialogue
+        const isTalking = h.currentName === 'talk' || h.currentName === 'phone_talk';
+        let smile = h.targetName === 'wave' ? Math.max(h.smileAmount, 0.34) : h.smileAmount;
+        if (isTalking) {
+          const talkWave = Math.max(
+            0,
+            Math.sin(elapsed * 7.4 + h.phase) * 0.55 +
+              Math.sin(elapsed * 12.1 + h.phase * 1.7) * 0.45
+          );
+          setMorph(h.morphs, 'AK_25_JawOpen', 0.03 + talkWave * 0.14);
+          setMorph(h.morphs, 'AK_32_MouthFunnel', talkWave * 0.08);
+          smile = Math.max(smile, 0.18 + talkWave * 0.08);
+        } else {
+          setMorph(h.morphs, 'AK_25_JawOpen', 0);
+          setMorph(h.morphs, 'AK_32_MouthFunnel', 0);
+        }
         updateBlinkAndSmile(h, stepDt, smile);
       }
     } else {
@@ -1042,6 +1460,31 @@ export function updateAllRocketboxHumans(
 // PUBLIC FACTORY FUNCTIONS
 // ============================================================================
 
+const WANTED_STANDING_CLIPS = [
+  'idle',
+  'idle_breathe',
+  'idle_look_around',
+  'yawn',
+  'walk',
+  'stroll',
+  'sit_chair_idle',
+  'sit_table_idle',
+  'talk',
+  'listen',
+  'wave',
+  'phone_talk',
+  'phone_text',
+  'drink',
+  'newspaper',
+  'work_table',
+];
+
+function syncPropVisibility(rec: ManagedStanding, action: string): void {
+  if (rec.phoneProp) rec.phoneProp.visible = action === 'phone_talk' || action === 'phone_text';
+  if (rec.cupProp) rec.cupProp.visible = action === 'drink';
+  if (rec.paperProp) rec.paperProp.visible = action === 'newspaper';
+}
+
 export function createRocketboxStanding(opts: RocketboxStandingOpts): RocketboxStandingController {
   const root = new THREE.Group();
   let loaded = false;
@@ -1050,6 +1493,8 @@ export function createRocketboxStanding(opts: RocketboxStandingOpts): RocketboxS
   let desiredLookBias = 0;
   let record: ManagedStanding | null = null;
   const phase = opts.phase ?? Math.random() * 10;
+  const isInitiallySeated =
+    desiredAction === 'sit_chair_idle' || desiredAction === 'sit_table_idle';
 
   const setAction = (name: string) => {
     desiredAction = name;
@@ -1059,10 +1504,12 @@ export function createRocketboxStanding(opts: RocketboxStandingOpts): RocketboxS
     const prevAction = record.actions.get(record.currentName);
     if (prevAction === nextAction) {
       record.targetName = name;
+      syncPropVisibility(record, name);
       return;
     }
     record.targetName = name;
     record.currentName = name;
+    syncPropVisibility(record, name);
     nextAction.enabled = true;
     nextAction.reset();
     if (name === 'walk' || name === 'stroll') {
@@ -1098,6 +1545,9 @@ export function createRocketboxStanding(opts: RocketboxStandingOpts): RocketboxS
   };
 
   if (isBrowserEnv()) {
+    // Grounded soft contact shadow disc beneath feet
+    root.add(createContactShadowMesh(isInitiallySeated));
+
     const task = (async () => {
       const tpl = await loadAvatarTemplate(opts.avatarId, opts.priority ?? 2);
       if (!tpl) return;
@@ -1107,17 +1557,28 @@ export function createRocketboxStanding(opts: RocketboxStandingOpts): RocketboxS
       if (opts.heightScale && opts.heightScale !== 1) {
         clone.scale.setScalar(opts.heightScale);
       }
+      if (opts.seatYOffset) {
+        clone.position.y += opts.seatYOffset;
+      }
       root.add(clone);
 
-      // Attach optional sunglasses onto head bone
+      // Locate neck, head, and hand bones for accessories, handheld props, and look-at tracking
+      let neckBone: THREE.Object3D | undefined;
       let headBone: THREE.Object3D | undefined;
+      let rHandBone: THREE.Object3D | undefined;
+      let lHandBone: THREE.Object3D | undefined;
       clone.traverse((o) => {
-        if (boneKey(o.name) === 'Bip01_Head') headBone = o;
+        const k = boneKey(o.name);
+        if (k === 'Bip01_Neck') neckBone = o;
+        else if (k === 'Bip01_Head') headBone = o;
+        else if (k === 'Bip01_R_Hand') rHandBone = o;
+        else if (k === 'Bip01_L_Hand') lHandBone = o;
       });
       if (opts.sunglasses && opts.sunglasses !== 'none' && headBone && opts.accessories) {
         const anchor = attachHeadAnchor(headBone, opts.gender === 'female');
         opts.accessories.addSunglasses(anchor, opts.sunglasses, opts.gender === 'female');
       }
+      const { phoneProp, cupProp, paperProp } = attachHandheldProps(rHandBone, lHandBone);
 
       const mixer = new THREE.AnimationMixer(clone);
       const actions = new Map<string, THREE.AnimationAction>();
@@ -1125,16 +1586,16 @@ export function createRocketboxStanding(opts: RocketboxStandingOpts): RocketboxS
 
       if (clipSet) {
         const hipScale = clipSet.hipHeight > 0 ? tpl.hipHeight / clipSet.hipHeight : 1;
-        const wanted = ['idle', 'idle_breathe', 'idle_look_around', 'walk', 'stroll', 'wave', 'talk', 'phone_text'];
-        for (const clipName of wanted) {
+        for (const clipName of WANTED_STANDING_CLIPS) {
           const entry = clipSet.clips.get(clipName);
           if (!entry) continue;
-          const isLoco = clipName === 'walk' || clipName === 'stroll';
+          // Strip XZ drift whenever a clip carries root motion (e.g. walk, stroll, female phone_talk)
+          const stripRootXY = entry.meta.rootMotion !== 'none';
           const bound = bindClipToAvatar(
             entry.clip,
             tpl.bonesByKey,
             Math.abs(hipScale - 1) < 0.005 ? 1 : hipScale,
-            isLoco
+            stripRootXY
           );
           const act = mixer.clipAction(bound);
           act.setLoop(THREE.LoopRepeat, Infinity);
@@ -1161,8 +1622,15 @@ export function createRocketboxStanding(opts: RocketboxStandingOpts): RocketboxS
         blinkTimer: 1.5 + (phase % 3.5),
         blinking: 0,
         accumDt: 0,
+        neckBone,
         headBone,
         lookBias: desiredLookBias,
+        smoothLookYaw: 0,
+        smoothLookPitch: 0,
+        disableLookAt: !!opts.disableLookAt,
+        phoneProp,
+        cupProp,
+        paperProp,
       };
       managedHumans.push(record);
       loaded = true;

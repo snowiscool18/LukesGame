@@ -286,7 +286,14 @@ export class PolicePrecinctBuilder {
   private readonly pooledLight: THREE.PointLight;
   private readonly beaconMat: THREE.MeshBasicMaterial;
   private readonly globeMats: THREE.MeshBasicMaterial[] = [];
-  private readonly officerHeads: { head: THREE.Object3D; baseX: number; baseZ: number; phase: number }[] = [];
+  private readonly officerHeads: {
+    head: THREE.Object3D;
+    baseX: number;
+    baseZ: number;
+    phase: number;
+    role: 'sergeant' | 'guard';
+    setAction?: (action: string) => void;
+  }[] = [];
 
   private cellGateGroup!: THREE.Group;
   private cellGateCollider!: AABBCollider;
@@ -748,7 +755,14 @@ export class PolicePrecinctBuilder {
     sergeant.group.position.set(-44.6, 0.02, 107.2);
     sergeant.group.rotation.y = -Math.PI / 2;
     this.group.add(sergeant.group);
-    this.officerHeads.push({ head: sergeant.head, baseX: -44.6, baseZ: 107.2, phase: 0.4 });
+    this.officerHeads.push({
+      head: sergeant.head,
+      baseX: -44.6,
+      baseZ: 107.2,
+      phase: 0.4,
+      role: 'sergeant',
+      setAction: sergeant.setAction,
+    });
 
     // Cell Block Guard Console & Master Unlock Switch (X = -47.2, Z = 114.6)
     const consoleBox = new THREE.Mesh(new RoundedBoxGeometry(1.8, 1.15, 0.9, 2, 0.04), trimMat);
@@ -782,7 +796,14 @@ export class PolicePrecinctBuilder {
     guard.group.position.set(-45.5, 0.02, 114.6);
     guard.group.rotation.y = -Math.PI / 2;
     this.group.add(guard.group);
-    this.officerHeads.push({ head: guard.head, baseX: -45.5, baseZ: 114.6, phase: 1.9 });
+    this.officerHeads.push({
+      head: guard.head,
+      baseX: -45.5,
+      baseZ: 114.6,
+      phase: 1.9,
+      role: 'guard',
+      setAction: guard.setAction,
+    });
   }
 
   private buildHoldingCells(): void {
@@ -1284,7 +1305,7 @@ export class PolicePrecinctBuilder {
       d.doorR.position.x = d.baseR + d.openAmount * 1.4;
     }
 
-    // 5. Officer head tracking when player is nearby
+    // 5. Officer head tracking & dispatch/coffee/desk mocap cycles
     for (const o of this.officerHeads) {
       const dx = playerPos.x - o.baseX;
       const dz = playerPos.z - o.baseZ;
@@ -1293,6 +1314,18 @@ export class PolicePrecinctBuilder {
         o.head.rotation.y = THREE.MathUtils.clamp(Math.sin(elapsed * 1.4 + o.phase) * 0.2, -0.35, 0.35);
       } else {
         o.head.rotation.y = Math.sin(elapsed * 0.6 + o.phase) * 0.14;
+      }
+
+      if (o.role === 'sergeant') {
+        if (this.isInsidePrecinct(playerPos) && dist < 4.2) {
+          o.setAction?.('talk');
+        } else {
+          const sCycle = ['work_table', 'phone_talk', 'idle_look_around'];
+          o.setAction?.(sCycle[Math.floor((elapsed + o.phase * 2) / 9) % sCycle.length]);
+        }
+      } else {
+        const gCycle = ['idle_look_around', 'drink', 'phone_talk'];
+        o.setAction?.(gCycle[Math.floor((elapsed + o.phase * 2) / 10) % gCycle.length]);
       }
     }
 
