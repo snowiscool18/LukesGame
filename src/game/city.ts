@@ -25,6 +25,7 @@ import {
 } from './water';
 import { SoundEngine } from './audio';
 import { ShopsBuilder } from './shops';
+import { ClawPrizeInfo } from './clawMachine';
 import { createRealisticStandingPerson } from './humans';
 import {
   createDrivableVehicleMesh,
@@ -58,6 +59,8 @@ export interface CityCallbacks {
   onShowToast: (speaker: string, text: string) => void;
   onSitBench: (eyePos: THREE.Vector3, returnPos: THREE.Vector3, yaw: number) => void;
   onSpeedBoost: (seconds: number, label: string, detail: string) => void;
+  onPlayClawMachine: () => void;
+  onClawPrizeWon: (prize: ClawPrizeInfo, totalWon: number, remaining: number) => void;
 }
 
 export class CityBuilder {
@@ -99,6 +102,8 @@ export class CityBuilder {
       onShowToast: callbacks.onShowToast,
       onSitSeat: callbacks.onSitBench,
       onSpeedBoost: callbacks.onSpeedBoost,
+      onPlayClawMachine: callbacks.onPlayClawMachine,
+      onClawPrizeWon: callbacks.onClawPrizeWon,
     });
 
     this.buildGroundAndStreets();
@@ -1837,7 +1842,8 @@ export class CityBuilder {
     elapsed: number,
     playerPos: THREE.Vector3,
     nightFactor: number,
-    isDriving = false
+    isDriving = false,
+    isPlayingClaw = false
   ): void {
     // 1. Update Building Window Night Glow & Neon Storefronts
     const winEmissive = THREE.MathUtils.lerp(0.06, 1.18, nightFactor);
@@ -2107,7 +2113,7 @@ export class CityBuilder {
     }
 
     // 7. Walk-in Downtown Shops (automatic sliding doors disabled while driving!)
-    this.shops.update(dt, elapsed, playerPos, nightFactor, isDriving);
+    this.shops.update(dt, elapsed, playerPos, nightFactor, isDriving, isPlayingClaw);
   }
 
   public updateWater(

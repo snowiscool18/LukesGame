@@ -502,6 +502,220 @@ kbd {
   transition: width 0.08s linear;
 }
 
+/* Playable Claw Machine HUD */
+.claw-hud {
+  position: fixed;
+  right: 22px;
+  bottom: 72px;
+  width: 268px;
+  padding: 14px 16px;
+  z-index: 16;
+  pointer-events: auto;
+  border-color: rgba(255, 99, 200, 0.42);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.5), 0 0 22px rgba(255, 77, 184, 0.14);
+}
+
+.claw-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.claw-title {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #ff94dc;
+}
+
+.claw-cam-badge {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #6cf5ff;
+  background: rgba(108, 245, 255, 0.14);
+  border: 1px solid rgba(108, 245, 255, 0.4);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+
+.claw-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-main);
+  margin-bottom: 8px;
+}
+
+.claw-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #6cf5ff;
+  box-shadow: 0 0 8px rgba(108, 245, 255, 0.85);
+}
+
+.claw-status-dot.active {
+  background: #ffd84d;
+  box-shadow: 0 0 10px rgba(255, 216, 77, 0.9);
+}
+
+.claw-status-dot.locked,
+.claw-status-dot.won {
+  background: #6bffad;
+  box-shadow: 0 0 10px rgba(107, 255, 173, 0.95);
+}
+
+.claw-status-dot.warn {
+  background: #ff6b8b;
+  box-shadow: 0 0 10px rgba(255, 107, 139, 0.9);
+}
+
+.claw-target-chip {
+  margin-bottom: 9px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #091d14;
+  background: linear-gradient(90deg, #6bffad, #8cf2ff);
+  text-align: center;
+}
+
+.claw-btn-drop {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 150, 218, 0.65);
+  background: linear-gradient(135deg, #ff4db8, #ff3b5c);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(255, 59, 130, 0.35);
+  transition: transform 0.12s ease, filter 0.12s ease, opacity 0.15s ease;
+}
+
+.claw-btn-drop:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.claw-btn-drop:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.claw-btn-drop kbd {
+  background: rgba(0, 0, 0, 0.25);
+  color: #ffffff;
+  height: 18px;
+  font-size: 9px;
+  box-shadow: none;
+}
+
+.claw-sub-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.claw-sub-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-main);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.claw-sub-btn:hover {
+  background: rgba(108, 245, 255, 0.15);
+  border-color: rgba(108, 245, 255, 0.45);
+}
+
+.claw-sub-btn kbd {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  font-size: 9px;
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--text-main);
+}
+
+.claw-shelf-header {
+  margin-top: 12px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.claw-remaining {
+  color: #6cf5ff;
+  letter-spacing: 0.04em;
+}
+
+.claw-prize-shelf {
+  margin-top: 7px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.claw-empty-hint {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.claw-prize-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #f4f7ff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid color-mix(in srgb, var(--pill-accent, #6cf5ff) 60%, transparent);
+}
+
+.claw-prize-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pill-accent, #6cf5ff);
+  box-shadow: 0 0 6px var(--pill-accent, #6cf5ff);
+}
+
 /* Title / Wake-up Overlay */
 .title-overlay {
   position: fixed;

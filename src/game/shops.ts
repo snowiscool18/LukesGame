@@ -21,6 +21,7 @@ import {
   createPosterTexture,
   createTheaterSeat,
 } from './shopDecor';
+import { ClawMachineController, ClawPrizeInfo } from './clawMachine';
 
 export type ShopId =
   | 'mart'
@@ -72,6 +73,8 @@ export interface ShopsCallbacks {
   onShowToast: (speaker: string, text: string) => void;
   onSitSeat: (eyePos: THREE.Vector3, returnPos: THREE.Vector3, yaw: number) => void;
   onSpeedBoost: (seconds: number, label: string, detail: string) => void;
+  onPlayClawMachine: () => void;
+  onClawPrizeWon: (prize: ClawPrizeInfo, totalWon: number, remaining: number) => void;
 }
 
 const SHOP_H = 4.5;
@@ -82,6 +85,7 @@ export class ShopsBuilder {
   public readonly interactables: Interactable[] = [];
   public readonly shopZones: ShopZoneBounds[] = [];
   public readonly emissiveMats: THREE.MeshStandardMaterial[] = [];
+  public clawMachine!: ClawMachineController;
 
   private readonly doors: ShopDoorAnim[] = [];
   private readonly npcs: AnimatedNpc[] = [];
@@ -1797,37 +1801,16 @@ export class ShopsBuilder {
       addCabinet(47.8 + i * 2.2, 51.7, Math.PI, i + 4);
     }
 
-    // Center Illuminated Glass Plushie Claw Machine!
+    // Center Illuminated Playable 3D Claw Machine!
     const clawX = 52.8;
     const clawZ = 47.6;
-    this.addRoundedBox(clawX - 0.65, clawX + 0.65, 0.04, 0.88, clawZ - 0.65, clawZ + 0.65, neonPink, 0.04, true);
-    const clawGlass = new THREE.Mesh(
-      new THREE.BoxGeometry(1.24, 1.18, 1.24),
-      new THREE.MeshPhysicalMaterial({ color: '#c8f4ff', transparent: true, opacity: 0.24, roughness: 0.06 })
-    );
-    clawGlass.position.set(clawX, 1.48, clawZ);
-    this.group.add(clawGlass);
-    const steelClawMat = new THREE.MeshStandardMaterial({ color: '#d0d7e2', metalness: 0.9, roughness: 0.2 });
-    for (const cxOff of [-0.62, 0.62]) {
-      for (const czOff of [-0.62, 0.62]) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.22, 0.06), cabBodyMat);
-        post.position.set(clawX + cxOff, 1.48, clawZ + czOff);
-        this.group.add(post);
-      }
-    }
-    const clawWire = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.52, 6), steelClawMat);
-    clawWire.position.set(clawX, 1.82, clawZ);
-    this.group.add(clawWire);
-    const clawHub = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), steelClawMat);
-    clawHub.position.set(clawX, 1.54, clawZ);
-    this.group.add(clawHub);
-    this.addRoundedBox(clawX - 0.68, clawX + 0.68, 2.06, 2.38, clawZ - 0.68, clawZ + 0.68, cabBodyMat, 0.04, false);
-    const plushCols = ['#ff6b9d', '#ffd94d', '#6cf5ff', '#a8ff78'];
-    for (let p = 0; p < 6; p++) {
-      const plush = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshStandardMaterial({ color: plushCols[p % 4], roughness: 0.88 }));
-      plush.position.set(clawX + ((p % 3) - 1) * 0.28, 1.04, clawZ + (p >= 3 ? 0.24 : -0.2));
-      this.group.add(plush);
-    }
+    this.clawMachine = new ClawMachineController(clawX, 0.04, clawZ, -Math.PI / 2, this.sound, {
+      onPrizeWon: (prize, totalWon, remaining) =>
+        this.callbacks.onClawPrizeWon(prize, totalWon, remaining),
+      onToast: (speaker, text) => this.callbacks.onShowToast(speaker, text),
+    });
+    this.group.add(this.clawMachine.group);
+    this.colliders.push(...this.clawMachine.colliders);
 
     // Illuminated Prize & Token Counter along East wall
     this.addRoundedBox(57.2, 58.4, 0.04, 1.05, 45.2, 50.0, cabBodyMat, 0.04, true);
@@ -1866,16 +1849,13 @@ export class ShopsBuilder {
         this.callbacks.onShowToast('STAR BLASTER DX', `BOSS CLEARED! Score: ${this.arcadeShooterHigh.toLocaleString()} PTS!`);
       },
     });
-    const prizes = ['Pixel Shiba Plushie', 'Mini Golden Trophy', 'Retro Sunglasses Keychain', 'Neon Star Sticker Pack'];
     this.interactables.push({
       id: 'arcade-claw',
-      label: () => 'Try Plushie Claw Machine',
-      position: new THREE.Vector3(clawX, 1.35, clawZ),
-      radius: 2.7,
+      label: () => 'Play Claw Machine',
+      position: new THREE.Vector3(clawX - 0.55, 1.35, clawZ),
+      radius: 2.9,
       onInteract: () => {
-        this.sound.playShopBell();
-        const won = prizes[Math.floor(Math.random() * prizes.length)];
-        this.callbacks.onShowToast('Claw Machine', `CLUNK... GOT IT! You won a ${won}!`);
+        this.callbacks.onPlayClawMachine();
       },
     });
     this.interactables.push({
@@ -1887,7 +1867,7 @@ export class ShopsBuilder {
         this.sound.playArcadeBleep(false);
         this.callbacks.onShowToast(
           'Kai — Apex Arcade',
-          `Records — Neon Drift: ${this.arcadeRacingHigh.toLocaleString()} • Star Blaster: ${this.arcadeShooterHigh.toLocaleString()}!`
+          `Records — Neon Drift: ${this.arcadeRacingHigh.toLocaleString()} • Star Blaster: ${this.arcadeShooterHigh.toLocaleString()} • Claw Prizes Won: ${this.clawMachine.getWonCount()}!`
         );
       },
     });
@@ -2122,7 +2102,8 @@ export class ShopsBuilder {
     elapsed: number,
     playerPos: THREE.Vector3,
     nightFactor: number,
-    isDriving = false
+    isDriving = false,
+    isPlayingClaw = false
   ): void {
     // 1. Automatic sliding glass doors for all 8 shops (disabled while driving!)
     for (let i = 0; i < this.doors.length; i++) {
@@ -2214,6 +2195,11 @@ export class ShopsBuilder {
       this.pooledLight.intensity = 16;
     } else {
       this.pooledLight.intensity = 0;
+    }
+
+    // 7. Idle claw machine neon & spring updates when player is not actively controlling it
+    if (this.clawMachine && !isPlayingClaw) {
+      this.clawMachine.update(dt, elapsed, { moveX: 0, moveZ: 0 }, false);
     }
   }
 }

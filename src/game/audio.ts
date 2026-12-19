@@ -15,6 +15,8 @@ export class SoundEngine {
   private showerGain: GainNode | null = null;
   private faucetGain: GainNode | null = null;
   private screechGain: GainNode | null = null;
+  private clawMotorOsc: OscillatorNode | null = null;
+  private clawMotorGain: GainNode | null = null;
   private enabled = true;
   private initialized = false;
 
@@ -178,6 +180,21 @@ export class SoundEngine {
     screechBand.connect(this.screechGain);
     this.screechGain.connect(this.masterGain);
     screechSrc.start();
+
+    // Claw machine electric gantry/winch servo motor hum
+    this.clawMotorOsc = this.ctx.createOscillator();
+    this.clawMotorOsc.type = 'triangle';
+    this.clawMotorOsc.frequency.value = 148;
+    const clawMotorBand = this.ctx.createBiquadFilter();
+    clawMotorBand.type = 'bandpass';
+    clawMotorBand.frequency.value = 480;
+    clawMotorBand.Q.value = 1.4;
+    this.clawMotorGain = this.ctx.createGain();
+    this.clawMotorGain.gain.value = 0.0;
+    this.clawMotorOsc.connect(clawMotorBand);
+    clawMotorBand.connect(this.clawMotorGain);
+    this.clawMotorGain.connect(this.masterGain);
+    this.clawMotorOsc.start();
   }
 
   public isEnabled(): boolean {
@@ -550,6 +567,112 @@ export class SoundEngine {
       gain.connect(this.masterGain);
       osc.start(t);
       osc.stop(t + (jazz ? 0.48 : 0.09));
+    });
+  }
+
+  public updateClawMotor(active: boolean, winch = false): void {
+    if (!this.ctx || !this.clawMotorGain || !this.clawMotorOsc) return;
+    const now = this.ctx.currentTime;
+    const targetFreq = winch ? 104 : 156;
+    const targetGain = active && this.enabled ? (winch ? 0.044 : 0.03) : 0;
+    this.clawMotorOsc.frequency.setTargetAtTime(targetFreq, now, 0.06);
+    this.clawMotorGain.gain.setTargetAtTime(targetGain, now, 0.06);
+  }
+
+  public playClawGrab(hitPrize: boolean): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    // Mechanical pneumatic clamp click
+    const click = this.ctx.createOscillator();
+    const clickGain = this.ctx.createGain();
+    click.type = 'square';
+    click.frequency.setValueAtTime(720, now);
+    click.frequency.exponentialRampToValueAtTime(220, now + 0.045);
+    clickGain.gain.setValueAtTime(0.075, now);
+    clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    click.connect(clickGain);
+    clickGain.connect(this.masterGain);
+    click.start(now);
+    click.stop(now + 0.055);
+
+    // Secondary lower latch thump
+    const latch = this.ctx.createOscillator();
+    const latchGain = this.ctx.createGain();
+    latch.type = 'triangle';
+    latch.frequency.setValueAtTime(hitPrize ? 185 : 310, now + 0.025);
+    latch.frequency.exponentialRampToValueAtTime(hitPrize ? 95 : 190, now + 0.115);
+    latchGain.gain.setValueAtTime(hitPrize ? 0.11 : 0.065, now + 0.025);
+    latchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    latch.connect(latchGain);
+    latchGain.connect(this.masterGain);
+    latch.start(now + 0.025);
+    latch.stop(now + 0.125);
+  }
+
+  public playClawWin(): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    // Soft chute drop thump
+    const thump = this.ctx.createOscillator();
+    const thumpGain = this.ctx.createGain();
+    thump.type = 'triangle';
+    thump.frequency.setValueAtTime(140, now);
+    thump.frequency.exponentialRampToValueAtTime(52, now + 0.13);
+    thumpGain.gain.setValueAtTime(0.16, now);
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    thump.connect(thumpGain);
+    thumpGain.connect(this.masterGain);
+    thump.start(now);
+    thump.stop(now + 0.15);
+
+    // Cheerful 6-note arcade fanfare
+    const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t = now + 0.08 + idx * 0.075;
+      const dur = idx === notes.length - 1 ? 0.36 : 0.14;
+
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.1, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+
+      const harm = this.ctx.createOscillator();
+      const harmGain = this.ctx.createGain();
+      harm.type = 'square';
+      harm.frequency.setValueAtTime(freq * 2, t);
+      harmGain.gain.setValueAtTime(0.024, t);
+      harmGain.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.7);
+      harm.connect(harmGain);
+      harmGain.connect(this.masterGain);
+      harm.start(t);
+      harm.stop(t + dur * 0.75);
+    });
+  }
+
+  public playClawMiss(): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const notes = [370, 261.63];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t = now + idx * 0.13;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.075, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.19);
     });
   }
 }

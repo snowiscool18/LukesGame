@@ -2,6 +2,13 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.20 — 2026-12-19
+- **Playable 3D Claw Machine & Collectible Prizes in Apex Arcade** ([src/game/clawMachine.ts](src/game/clawMachine.ts), [src/game/shops.ts](src/game/shops.ts), [src/game/city.ts](src/game/city.ts), [src/game/physics.ts](src/game/physics.ts), [src/game/audio.ts](src/game/audio.ts), [src/game/WorldEngine.ts](src/game/WorldEngine.ts), [index.html](index.html), [src/style.css](src/style.css)):
+  - **Rebuilt High-Detail Neon Cabinet**: Replaced the static pink block with a full **CLAW MASTER** prize crane featuring a backlit neon marquee, corner LED tubes, recessed base plinth, cantilevered control deck with a **live-tilting 3D arcade joystick** and **pressable glowing red DROP button**, free-play coin panel, felt neon-grid bed, acrylic chute guard walls, open vertical drop shaft, and a **hinged translucent `PUSH` prize bin flap** that physically swings open when a prize drops into the bin.
+  - **Mechanical X/Z Gantry & Articulated 3-Prong Steel Claw**: Added overhead chrome Z-rails, moving X-gantry bridge & trolley, telescoping steel cable, pendulum sway, status LED ring, and 3 hinged steel prongs with red rubber grip tips that open wide, close smoothly to cradle grabbed plushies, and release over the drop chute.
+  - **8 Sculpted Multi-Part 3D Prizes**: Replaced the plain spheres with 8 distinct collectibles inside the cabinet — *Pixel Shiba Plushie*, *Honey Teddy Bear*, *Neon Cyber Cat*, *Starry Alien Octopus*, *Emerald Dino Plush*, *Retro Pocket Console*, *Golden Arcade Trophy*, and *Royal Crown Cushion*.
+  - **Playable Claw Mode, Camera Angles, Audio & HUD**: Added focused `'claw'` mode (`E` to play/exit, `WASD`/Arrows to aim the glowing lock-on target reticle, `SPACE`/Click to drop, `C` to cycle `FRONT` / `3/4 ANGLE` / `SIDE` cameras, `R` to restock), fair centered-vs-grazing grab physics, `#claw-hud` with prize collection pills & remaining counter, new `claw-prize` discovery (`1 / 9`), and electric crane servo motor, pneumatic grab, chute drop fanfare, and miss audio cues.
+
 ## v0.0.19 — 2026-12-19
 - **5 Distinct Vehicle Classes & Major Driving Physics Overhaul** ([src/game/vehicles.ts](src/game/vehicles.ts), [src/game/city.ts](src/game/city.ts), [src/game/audio.ts](src/game/audio.ts), [src/game/WorldEngine.ts](src/game/WorldEngine.ts)):
   - **5 Unmistakable Drivable Vehicle Types** (all parked near the hotel & rotating through city traffic):

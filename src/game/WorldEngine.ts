@@ -16,6 +16,8 @@ const WALK_CONTROLS_HTML =
   '<span><kbd>WASD</kbd> Move</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Space</kbd> Jump</span><span><kbd>E</kbd> Interact</span><span><kbd>T</kbd> Time</span><span><kbd>M</kbd> Audio</span><span><kbd>H</kbd> Menu</span>';
 const DRIVE_CONTROLS_HTML =
   '<span><kbd>WASD</kbd> Drive</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>Space</kbd> Brake</span><span><kbd>C</kbd> Camera</span><span><kbd>F</kbd> Horn</span><span><kbd>E</kbd> Exit Car</span>';
+const CLAW_CONTROLS_HTML =
+  '<span><kbd>WASD</kbd> Move Claw</span><span><kbd>Space</kbd> / <kbd>Click</kbd> Drop</span><span><kbd>C</kbd> Camera</span><span><kbd>R</kbd> Restock</span><span><kbd>E</kbd> / <kbd>Esc</kbd> Exit</span>';
 
 export class WorldEngine {
   private readonly canvas: HTMLCanvasElement;
@@ -41,6 +43,10 @@ export class WorldEngine {
   private activeInteractable: Interactable | null = null;
   private activeVehicle: DrivableVehicle | null = null;
   private pendingVehiclePrompt: DrivableVehicle | null = null;
+  private playingClaw = false;
+  private readonly clawCamPos = new THREE.Vector3();
+  private readonly clawCamLook = new THREE.Vector3();
+  private clawHudSig = '';
   private readonly chaseCamPos = new THREE.Vector3();
   private currentZoneId = '';
   private clock = new THREE.Clock();
@@ -55,6 +61,7 @@ export class WorldEngine {
     { id: 'city-street', title: 'Step outside into Aurelia City', unlocked: false },
     { id: 'downtown-shop', title: 'Step inside one of Aurelia’s 8 downtown shops', unlocked: false },
     { id: 'drive-car', title: 'Drive a car through Aurelia City', unlocked: false },
+    { id: 'claw-prize', title: 'Win a prize from the Apex Arcade Claw Machine', unlocked: false },
     { id: 'central-park', title: 'Explore Central Meridian Park Fountain', unlocked: false },
     { id: 'harbor-pier', title: 'Walk out onto Aurelia Harbor Pier', unlocked: false },
     { id: 'rooftop', title: 'Watch the skyline from the Rooftop Lounge', unlocked: false },
@@ -85,6 +92,18 @@ export class WorldEngine {
     driveSpeed: document.getElementById('drive-speed')!,
     driveGear: document.getElementById('drive-gear')!,
     driveSpeedBar: document.getElementById('drive-speed-bar')!,
+    clawHud: document.getElementById('claw-hud')!,
+    clawCamBadge: document.getElementById('claw-cam-badge')!,
+    clawStatusDot: document.getElementById('claw-status-dot')!,
+    clawStatusText: document.getElementById('claw-status-text')!,
+    clawTargetChip: document.getElementById('claw-target-chip')!,
+    clawBtnDrop: document.getElementById('claw-btn-drop') as HTMLButtonElement,
+    clawBtnView: document.getElementById('claw-btn-view') as HTMLButtonElement,
+    clawBtnRestock: document.getElementById('claw-btn-restock') as HTMLButtonElement,
+    clawBtnExit: document.getElementById('claw-btn-exit') as HTMLButtonElement,
+    clawWonCount: document.getElementById('claw-won-count')!,
+    clawRemainingCount: document.getElementById('claw-remaining-count')!,
+    clawPrizeShelf: document.getElementById('claw-prize-shelf')!,
     elevatorHud: document.getElementById('elevator-hud')!,
     toastBanner: document.getElementById('toast-banner')!,
     toastSpeaker: document.getElementById('toast-speaker')!,
@@ -177,6 +196,16 @@ export class WorldEngine {
         this.player.coffeeBoostTimer = Math.max(this.player.coffeeBoostTimer, seconds);
         this.showToast(label, detail);
       },
+      onPlayClawMachine: () => this.enterClawMachine(),
+      onClawPrizeWon: (prize, totalWon, remaining) => {
+        this.unlockDiscovery('claw-prize');
+        this.showToast(
+          'CLAW MASTER • PRIZE WON!',
+          remaining === 0
+            ? `You grabbed the ${prize.name}! Machine cleared (${totalWon} won) — press R to restock!`
+            : `You grabbed the ${prize.name}! (${totalWon} collected, ${remaining} left inside)`
+        );
+      },
     });
 
     this.allColliders = [...this.hotel.colliders, ...this.city.colliders];
@@ -214,8 +243,31 @@ export class WorldEngine {
     this.canvas.addEventListener('click', () => {
       if (this.started && !this.paused) {
         this.sound.unlock();
+        if (this.playingClaw) {
+          this.city.shops.clawMachine.triggerDrop();
+          return;
+        }
         this.player.requestPointerLock();
       }
+    });
+
+    this.dom.clawBtnDrop.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.sound.unlock();
+      this.city.shops.clawMachine.triggerDrop();
+    });
+    this.dom.clawBtnView.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.city.shops.clawMachine.cycleCamera();
+    });
+    this.dom.clawBtnRestock.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.sound.unlock();
+      this.city.shops.clawMachine.restock();
+    });
+    this.dom.clawBtnExit.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.exitClawMachine();
     });
 
     this.dom.btnResume.addEventListener('click', () => {
@@ -223,6 +275,9 @@ export class WorldEngine {
     });
 
     this.dom.btnReturnRoom.addEventListener('click', () => {
+      if (this.playingClaw) {
+        this.exitClawMachine();
+      }
       if (this.activeVehicle) {
         this.exitVehicle();
       }
@@ -280,6 +335,48 @@ export class WorldEngine {
       }
 
       if (this.paused) return;
+
+      // Playable Claw Machine controls
+      if (this.playingClaw) {
+        if (e.code === 'Escape' || e.code === 'KeyE') {
+          e.preventDefault();
+          this.exitClawMachine();
+          return;
+        }
+        if (e.code === 'Space' || e.code === 'Enter') {
+          e.preventDefault();
+          this.city.shops.clawMachine.triggerDrop();
+          return;
+        }
+        if (e.code === 'KeyC') {
+          e.preventDefault();
+          this.city.shops.clawMachine.cycleCamera();
+          return;
+        }
+        if (e.code === 'KeyR') {
+          e.preventDefault();
+          this.city.shops.clawMachine.restock();
+          return;
+        }
+        if (e.code === 'KeyT') {
+          const label = this.sky.cyclePreset();
+          this.showToast('Time of Day', `Now experiencing ${label} in Aurelia City.`);
+          return;
+        }
+        if (e.code === 'KeyM') {
+          const on = this.sound.toggle();
+          this.dom.btnToggleAudio.textContent = `Sound: ${on ? 'On' : 'Off'}`;
+          this.showToast('Audio', on ? 'Sound effects & city ambience enabled.' : 'Audio muted.');
+          return;
+        }
+        if (e.code === 'Tab') {
+          e.preventDefault();
+          this.minimapVisible = !this.minimapVisible;
+          this.dom.minimapWrap.classList.toggle('hidden', !this.minimapVisible);
+          return;
+        }
+        return;
+      }
 
       // Getting out of bed if still relaxing in bed
       if (this.player.mode === 'bed') {
@@ -640,6 +737,90 @@ export class WorldEngine {
     this.dom.controlsBar.innerHTML = WALK_CONTROLS_HTML;
   }
 
+  private enterClawMachine(): void {
+    this.playingClaw = true;
+    this.activeInteractable = null;
+    this.pendingVehiclePrompt = null;
+    this.clawHudSig = '';
+
+    this.clawCamPos.copy(this.camera.position);
+    const fwd = new THREE.Vector3();
+    this.camera.getWorldDirection(fwd);
+    this.clawCamLook.copy(this.camera.position).addScaledVector(fwd, 2.0);
+
+    this.player.enterClaw();
+    this.city.shops.clawMachine.enterPlay();
+
+    this.dom.clawHud.classList.remove('hidden');
+    this.dom.crosshair.classList.add('hidden');
+    this.dom.interactPrompt.classList.add('hidden');
+    this.dom.controlsBar.innerHTML = CLAW_CONTROLS_HTML;
+    this.updateClawHud();
+
+    this.showToast(
+      'CLAW MASTER',
+      'Use WASD/Arrows to aim the glowing ring over a prize, SPACE or Click to drop, C to change camera!'
+    );
+  }
+
+  private exitClawMachine(): void {
+    if (!this.playingClaw) return;
+    this.playingClaw = false;
+    this.city.shops.clawMachine.exitPlay();
+    this.sound.updateClawMotor(false, false);
+
+    const exit = this.city.shops.clawMachine.getExitPose();
+    this.player.exitClaw(exit.pos, exit.yaw);
+    this.camera.fov = 68;
+    this.camera.updateProjectionMatrix();
+
+    this.dom.clawHud.classList.add('hidden');
+    this.dom.crosshair.classList.remove('hidden');
+    this.dom.controlsBar.innerHTML = WALK_CONTROLS_HTML;
+  }
+
+  private updateClawHud(): void {
+    const state = this.city.shops.clawMachine.getHudState();
+    const wonSig = state.wonPrizes.map((p) => p.id).join(',');
+    const sig = `${state.phase}|${state.statusText}|${state.lockedPrizeName ?? ''}|${state.camMode}|${state.remainingInBed}|${state.canDrop}|${state.overChute}|${wonSig}`;
+    if (sig === this.clawHudSig) return;
+    this.clawHudSig = sig;
+
+    this.dom.clawCamBadge.textContent =
+      state.camMode === 'front' ? 'FRONT' : state.camMode === 'angle' ? '3/4 ANGLE' : 'SIDE';
+    this.dom.clawStatusText.textContent = state.statusText;
+
+    let dotClass = 'claw-status-dot';
+    if (state.phase === 'releasing' || state.phase === 'celebrating') dotClass += ' won';
+    else if (state.phase !== 'aiming') dotClass += ' active';
+    else if (state.lockedPrizeName) dotClass += ' locked';
+    else if (state.overChute) dotClass += ' warn';
+    this.dom.clawStatusDot.className = dotClass;
+
+    if (state.lockedPrizeName) {
+      this.dom.clawTargetChip.textContent = `LOCKED: ${state.lockedPrizeName}`;
+      this.dom.clawTargetChip.classList.remove('hidden');
+    } else {
+      this.dom.clawTargetChip.classList.add('hidden');
+    }
+
+    this.dom.clawBtnDrop.disabled = !state.canDrop;
+    this.dom.clawWonCount.textContent = String(state.wonPrizes.length);
+    this.dom.clawRemainingCount.textContent = `${state.remainingInBed} left`;
+
+    if (state.wonPrizes.length === 0) {
+      this.dom.clawPrizeShelf.innerHTML =
+        '<div class="claw-empty-hint">Line up the glowing ring &amp; drop to grab your first prize!</div>';
+    } else {
+      this.dom.clawPrizeShelf.innerHTML = state.wonPrizes
+        .map(
+          (p) =>
+            `<span class="claw-prize-pill" style="--pill-accent:${p.accent}"><i></i>${p.name}</span>`
+        )
+        .join('');
+    }
+  }
+
   private updateInteractables(): void {
     if (!this.started || this.paused) {
       this.dom.interactPrompt.classList.add('hidden');
@@ -859,6 +1040,34 @@ export class WorldEngine {
       this.sound.updateEngine(false, 0, false);
     }
 
+    if (this.playingClaw) {
+      const moveX = this.paused
+        ? 0
+        : (this.player.isKeyDown('KeyD') || this.player.isKeyDown('ArrowRight') ? 1 : 0) -
+          (this.player.isKeyDown('KeyA') || this.player.isKeyDown('ArrowLeft') ? 1 : 0);
+      const moveZ = this.paused
+        ? 0
+        : (this.player.isKeyDown('KeyW') || this.player.isKeyDown('ArrowUp') ? 1 : 0) -
+          (this.player.isKeyDown('KeyS') || this.player.isKeyDown('ArrowDown') ? 1 : 0);
+
+      this.city.shops.clawMachine.update(dt, this.elapsed, { moveX, moveZ }, !this.paused);
+
+      const targetPos = new THREE.Vector3();
+      const targetLook = new THREE.Vector3();
+      this.city.shops.clawMachine.getCameraPose(targetPos, targetLook);
+      const camLerp = Math.min(1, dt * 7.5);
+      this.clawCamPos.lerp(targetPos, camLerp);
+      this.clawCamLook.lerp(targetLook, camLerp);
+      this.camera.position.copy(this.clawCamPos);
+      this.camera.lookAt(this.clawCamLook);
+
+      if (Math.abs(this.camera.fov - 54) > 0.05) {
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 54, Math.min(1, dt * 6));
+        this.camera.updateProjectionMatrix();
+      }
+      this.updateClawHud();
+    }
+
     this.hotel.update(dt, this.elapsed, this.player.position, this.sky.nightFactor);
     this.hotel.updateWater(
       this.elapsed,
@@ -868,7 +1077,14 @@ export class WorldEngine {
       this.sky.zenithColor,
       this.sky.nightFactor
     );
-    this.city.update(dt, this.elapsed, this.player.position, this.sky.nightFactor, driving);
+    this.city.update(
+      dt,
+      this.elapsed,
+      this.player.position,
+      this.sky.nightFactor,
+      driving,
+      this.playingClaw
+    );
     this.city.updateWater(
       this.elapsed,
       this.sky.sunDir,

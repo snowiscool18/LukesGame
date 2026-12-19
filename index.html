@@ -25,9 +25,9 @@
           <span class="zone-divider">•</span>
           <span id="hud-period">Morning</span>
           <span class="zone-divider">•</span>
-          <span id="hud-discoveries">Discovered 1 / 8</span>
+          <span id="hud-discoveries">Discovered 1 / 9</span>
           <span class="zone-divider">•</span>
-          <span class="version-pill" data-version>v0.0.19</span>
+          <span class="version-pill" data-version>v0.0.20</span>
         </div>
       </div>
 
@@ -82,6 +82,35 @@
         </div>
       </div>
 
+      <!-- Playable Claw Machine HUD (shown while controlling the claw) -->
+      <div id="claw-hud" class="hud-panel claw-hud hidden">
+        <div class="claw-header-row">
+          <span class="claw-title">CLAW MASTER</span>
+          <span id="claw-cam-badge" class="claw-cam-badge">FRONT</span>
+        </div>
+        <div class="claw-status-row">
+          <span id="claw-status-dot" class="claw-status-dot"></span>
+          <span id="claw-status-text" class="claw-status-text">Move claw over a prize</span>
+        </div>
+        <div id="claw-target-chip" class="claw-target-chip hidden"></div>
+        <button id="claw-btn-drop" class="claw-btn-drop" type="button">
+          <span>DROP CLAW</span>
+          <kbd>SPACE</kbd>
+        </button>
+        <div class="claw-sub-actions">
+          <button id="claw-btn-view" class="claw-sub-btn" type="button"><kbd>C</kbd> View</button>
+          <button id="claw-btn-restock" class="claw-sub-btn" type="button"><kbd>R</kbd> Restock</button>
+          <button id="claw-btn-exit" class="claw-sub-btn" type="button"><kbd>E</kbd> Exit</button>
+        </div>
+        <div class="claw-shelf-header">
+          <span>PRIZES WON (<span id="claw-won-count">0</span>)</span>
+          <span id="claw-remaining-count" class="claw-remaining">8 left</span>
+        </div>
+        <div id="claw-prize-shelf" class="claw-prize-shelf">
+          <div class="claw-empty-hint">Line up the glowing ring &amp; drop to grab your first prize!</div>
+        </div>
+      </div>
+
       <!-- Elevator Floor Picker (shown when inside elevator) -->
       <div id="elevator-hud" class="hud-panel elevator-hud hidden">
         <div class="elevator-title">ELEVATOR — SELECT FLOOR</div>
@@ -113,7 +142,7 @@
       <div id="title-overlay" class="title-overlay">
         <div class="title-card">
           <div class="title-eyebrow">
-            SUITE 204 • AURELIA CITY • <span class="version-pill" data-version>v0.0.19</span>
+            SUITE 204 • AURELIA CITY • <span class="version-pill" data-version>v0.0.20</span>
           </div>
           <h1 class="title-heading">The Grand Meridian</h1>
           <p class="title-desc">
@@ -144,7 +173,7 @@
         <div class="pause-card">
           <div class="pause-header">
             <div>
-              <div class="title-eyebrow">PAUSED • <span class="version-pill" data-version>v0.0.19</span></div>
+              <div class="title-eyebrow">PAUSED • <span class="version-pill" data-version>v0.0.20</span></div>
               <h2>The Grand Meridian</h2>
             </div>
             <button id="btn-resume" class="btn-primary">Resume</button>
