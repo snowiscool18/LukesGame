@@ -13,6 +13,7 @@ export class SoundEngine {
   private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
   private showerGain: GainNode | null = null;
+  private faucetGain: GainNode | null = null;
   private enabled = true;
   private initialized = false;
 
@@ -146,6 +147,21 @@ export class SoundEngine {
     showerLow.connect(this.showerGain);
     this.showerGain.connect(this.masterGain);
     showerSrc.start();
+
+    // Lighter higher-pitched sink faucet water loop reusing shower noise buffer
+    const faucetSrc = this.ctx.createBufferSource();
+    faucetSrc.buffer = showerBuffer;
+    faucetSrc.loop = true;
+    const faucetBand = this.ctx.createBiquadFilter();
+    faucetBand.type = 'bandpass';
+    faucetBand.frequency.value = 2400;
+    faucetBand.Q.value = 0.7;
+    this.faucetGain = this.ctx.createGain();
+    this.faucetGain.gain.value = 0.0;
+    faucetSrc.connect(faucetBand);
+    faucetBand.connect(this.faucetGain);
+    this.faucetGain.connect(this.masterGain);
+    faucetSrc.start();
   }
 
   public isEnabled(): boolean {
@@ -179,6 +195,57 @@ export class SoundEngine {
     const now = this.ctx.currentTime;
     const target = running && this.enabled ? Math.max(0, 1 - distToShower / 10.5) * 0.14 : 0;
     this.showerGain.gain.setTargetAtTime(target, now, 0.2);
+  }
+
+  public updateFaucet(running: boolean, distToSink: number): void {
+    if (!this.ctx || !this.faucetGain) return;
+    const now = this.ctx.currentTime;
+    const target = running && this.enabled ? Math.max(0, 1 - distToSink / 8.5) * 0.085 : 0;
+    this.faucetGain.gain.setTargetAtTime(target, now, 0.14);
+  }
+
+  public playToiletFlush(): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    // Short brass handle click
+    const click = this.ctx.createOscillator();
+    const cGain = this.ctx.createGain();
+    click.type = 'triangle';
+    click.frequency.setValueAtTime(620, now);
+    click.frequency.exponentialRampToValueAtTime(180, now + 0.06);
+    cGain.gain.setValueAtTime(0.14, now);
+    cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    click.connect(cGain);
+    cGain.connect(this.masterGain);
+    click.start(now);
+    click.stop(now + 0.08);
+
+    // 2.2s synthesized rushing swoosh + tank refill trickle
+    const len = Math.floor(this.ctx.sampleRate * 2.2);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * 0.65;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 0.65;
+    bp.frequency.setValueAtTime(1400, now + 0.04);
+    bp.frequency.exponentialRampToValueAtTime(420, now + 1.15);
+    bp.frequency.exponentialRampToValueAtTime(1950, now + 2.15);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.24, now + 0.14);
+    g.gain.exponentialRampToValueAtTime(0.09, now + 1.1);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 2.2);
+
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 2.2);
   }
 
   public updateEngine(active: boolean, speedRatio: number, accelerating: boolean): void {

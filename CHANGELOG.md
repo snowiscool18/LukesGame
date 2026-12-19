@@ -2,6 +2,12 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.15 — 2026-12-19
+- **Suite 204 Luxury Porcelain Toilet Alcove & Detailed Vanity Overhaul** ([src/game/suiteBathroom.ts](src/game/suiteBathroom.ts), [src/game/suiteFurniture.ts](src/game/suiteFurniture.ts), [src/game/audio.ts](src/game/audio.ts)):
+  - **Sculpted 1-Piece Porcelain Toilet & Alcove**: Added a skirted oval porcelain toilet with contoured seat ring, brass hinge brackets, upright lid, clear turquoise bowl water, cistern tank, rotating brass side flush lever, chrome supply valve & braided stainless hose, and interactive **`E` — "Flush Luxury Toilet"** (animated vortex swirl & synthesized Web Audio flush/refill SFX via `playToiletFlush`). Surrounded with a wall-mounted brass TP holder & roll, floating walnut/marble over-toilet shelf (2 spare TP rolls, ceramic reed diffuser, potted eucalyptus), framed botanical print, brush caddy, brass pedal trash bin, and a heated multi-bar brass towel warmer with draped towel.
+  - **Richly Detailed Floating Vanity & Interactive Sink**: Rebuilt the floating walnut vanity with 4 beveled cabinet/drawer fronts, dark reveal seams, brushed-brass bar pulls, recessed under-vanity LED glow strip, exposed brass P-trap, veined **Calacatta marble countertop & tall backsplash**, smoothed porcelain vessel sink with brass pop-up drain, hot/cold lever valves, and interactive **`E` — running faucet stream** with basin fill animation and spatialized filtered water audio (`updateFaucet`).
+  - **Curated Vanity Accessories & Bright Mirrors**: Added a marble amenity tray (`HAND WASH` & `LOTION` pump bottles, fluted porcelain tumbler with toothbrushes & toothpaste), marble/brass tissue box with folded sheets, hollow open brass-rail & walnut towel basket holding 3 rolled towels, articulated brass magnifying mirror, flickering frosted amber scented candle, wall-mounted brass hand-towel ring, duplex GFCI outlet, and bright reflective brass-framed backlit vanity mirror flanked by twin Art-Deco fluted-glass sconces.
+
 ## v0.0.14 — 2026-12-19
 - **Fix Multi-Car Traffic Pileups & Merging** ([src/game/city.ts](src/game/city.ts)):
   - **Curbside Parking & Driving Lane Separation**: Shifted curbside parked cars closer to the curb (`Z = 15.35` on Meridian Ave, `145.35` on Harbor Blvd) and shifted all EW/NS driving lanes toward the centerlines for `3.05m` lateral clearance so westbound traffic no longer stalls next to parked cars.

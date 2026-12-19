@@ -15,6 +15,7 @@ import {
 } from './textures';
 import { SoundEngine } from './audio';
 import { buildLuxurySuiteShower } from './suiteShower';
+import { buildLuxurySuiteBathroom } from './suiteBathroom';
 
 export interface SuiteFurnitureResult {
   colliders: AABBCollider[];
@@ -1014,73 +1015,15 @@ export function buildRoundedSuite204Furniture(
     },
   });
 
-  // === REALISTIC EN-SUITE BATHROOM (Curved Vanity, Vessel Sink, Gooseneck Brass Faucet, Backlit Arched Mirror) ===
-  const vanity = new THREE.Group();
-  vanity.position.set(-5.95, y0, 2.15);
-  g.add(vanity);
-  const vCab = new THREE.Mesh(new RoundedBoxGeometry(0.76, 0.82, 1.66, 4, 0.05), walnutMat);
-  vCab.position.y = 0.44;
-  vanity.add(vCab);
-  const vTop = new THREE.Mesh(new RoundedBoxGeometry(0.82, 0.06, 1.72, 3, 0.025), marbleMat);
-  vTop.position.y = 0.88;
-  vanity.add(vTop);
-
-  // Curved Ceramic Vessel Sink Bowl
-  const sinkBowl = new THREE.Mesh(
-    new THREE.LatheGeometry(
-      [
-        new THREE.Vector2(0.01, 0),
-        new THREE.Vector2(0.18, 0),
-        new THREE.Vector2(0.24, 0.09),
-        new THREE.Vector2(0.25, 0.14),
-        new THREE.Vector2(0.22, 0.14),
-        new THREE.Vector2(0.16, 0.03),
-        new THREE.Vector2(0.01, 0.03),
-      ],
-      26
-    ),
-    porcelainMat
-  );
-  sinkBowl.position.set(0.05, 0.91, 0);
-  vanity.add(sinkBowl);
-
-  // Curved Brass Gooseneck Faucet
-  const faucetCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.24, 0.91, 0),
-    new THREE.Vector3(-0.24, 1.24, 0),
-    new THREE.Vector3(-0.1, 1.32, 0),
-    new THREE.Vector3(0.02, 1.2, 0),
-  ]);
-  vanity.add(new THREE.Mesh(new THREE.TubeGeometry(faucetCurve, 18, 0.016, 10, false), brassMat));
-
-  // Rolled Plush White Bath Towels
-  for (let i = 0; i < 3; i++) {
-    const towel = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.34, 14), pillowMat);
-    towel.rotation.z = Math.PI / 2;
-    towel.position.set(0.08, 0.97 + (i === 2 ? 0.11 : 0), 0.56 + (i === 1 ? 0.14 : i === 2 ? 0.07 : 0));
-    vanity.add(towel);
-  }
-
-  // Backlit Rounded Capsule Vanity Mirror
-  const mirrorHalo = new THREE.Mesh(
-    new RoundedBoxGeometry(0.04, 1.28, 1.44, 4, 0.14),
-    new THREE.MeshBasicMaterial({ color: '#ffecd0' })
-  );
-  mirrorHalo.position.set(-6.37, y0 + 1.82, 2.15);
-  g.add(mirrorHalo);
-  const mirrorGlass = new THREE.Mesh(
-    new RoundedBoxGeometry(0.05, 1.18, 1.34, 4, 0.12),
-    new THREE.MeshStandardMaterial({ color: '#c4d9e6', metalness: 0.95, roughness: 0.04, envMapIntensity: 1.6 })
-  );
-  mirrorGlass.position.set(-6.36, y0 + 1.82, 2.15);
-  g.add(mirrorGlass);
+  // === LUXURY EN-SUITE BATHROOM (Toilet Alcove, Floating Vanity, Detailed Sink & Accessories) ===
+  const bathroom = buildLuxurySuiteBathroom(g, y0, sound, callbacks.onShowToast);
+  colliders.push(...bathroom.colliders);
+  interactables.push(...bathroom.interactables);
 
   // === LUXURY WALK-IN MARBLE RAIN SHOWER ===
   const shower = buildLuxurySuiteShower(g, y0, sound, callbacks.onShowToast);
   colliders.push(...shower.colliders);
   interactables.push(...shower.interactables);
-
-  addCol(-6.36, -5.52, y0, y0 + 0.95, 1.28, 3.02);
 
   // === DRAPED PLEATED FLOOR-TO-CEILING CURTAINS WITH BRASS ROD & FINIALS ===
   const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 12.2, 12), brassMat);
@@ -1125,7 +1068,10 @@ export function buildRoundedSuite204Furniture(
     curtainL,
     curtainR,
     suiteLight,
-    update: shower.update,
+    update: (dt: number, elapsed: number, playerPos: THREE.Vector3) => {
+      shower.update(dt, elapsed, playerPos);
+      bathroom.update(dt, elapsed, playerPos);
+    },
     setShowerRunning: shower.setRunning,
   };
 }
