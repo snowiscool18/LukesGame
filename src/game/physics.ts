@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AABBCollider, RampCollider, SurfaceType } from './types';
 
-export type PlayerMode = 'bed' | 'getting_up' | 'walking' | 'sitting' | 'driving' | 'claw';
+export type PlayerMode = 'bed' | 'getting_up' | 'walking' | 'sitting' | 'driving' | 'claw' | 'waterslide';
 
 export interface BedPose {
   eyePos: THREE.Vector3;
@@ -106,6 +106,22 @@ export class PlayerController {
     this.position.copy(pos);
     this.yaw = yaw;
     this.pitch = -0.05;
+    this.velocity.set(0, 0, 0);
+    this.grounded = true;
+  }
+
+  public enterWaterslide(): void {
+    this.mode = 'waterslide';
+    this.velocity.set(0, 0, 0);
+    this.clearKeys();
+    this.exitPointerLock();
+  }
+
+  public exitWaterslide(pos: THREE.Vector3, yaw: number): void {
+    this.mode = 'walking';
+    this.position.copy(pos);
+    this.yaw = yaw;
+    this.pitch = 0.08;
     this.velocity.set(0, 0, 0);
     this.grounded = true;
   }
@@ -222,7 +238,7 @@ export class PlayerController {
   }
 
   public applyLookDelta(dx: number, dy: number, sensitivity: number): void {
-    if (this.mode === 'claw') {
+    if (this.mode === 'claw' || this.mode === 'waterslide') {
       return;
     }
 
@@ -277,7 +293,7 @@ export class PlayerController {
       return;
     }
 
-    if (this.mode === 'claw') {
+    if (this.mode === 'claw' || this.mode === 'waterslide') {
       return;
     }
 

@@ -16,6 +16,7 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { buildRoundedSuite204Furniture } from './suiteFurniture';
 import { buildLuxuryRooftopLounge, RooftopResult } from './rooftopLounge';
+import { WaterslideController } from './waterslide';
 import { buildFloor2Hallway } from './floor2Hallway';
 import { createRealisticStandingPerson } from './humans';
 import { SoundEngine } from './audio';
@@ -27,6 +28,9 @@ export interface HotelCallbacks {
   onSleepInBed: () => void;
   onSitOnRooftop: (eyePos: THREE.Vector3, returnPos: THREE.Vector3, yaw: number) => void;
   onGrabCoffee: () => void;
+  onStartWaterslide: () => void;
+  onWaterslideSplashdown: (peakMph: number) => void;
+  onWaterslideFinish: () => void;
 }
 
 export class HotelBuilder {
@@ -34,6 +38,7 @@ export class HotelBuilder {
   public readonly colliders: AABBCollider[] = [];
   public readonly ramps: RampCollider[] = [];
   public readonly interactables: Interactable[] = [];
+  public waterslide!: WaterslideController;
 
   // Elevator state
   public elevatorFloor = 2; // Starts on Floor 2 ready outside your suite
@@ -1260,16 +1265,21 @@ export class HotelBuilder {
         this.callbacks.onShowToast('Sky Lounge', message);
       },
       onShowToast: (speaker, text) => this.callbacks.onShowToast(speaker, text),
+      onStartWaterslide: () => this.callbacks.onStartWaterslide(),
+      onWaterslideSplashdown: (peakMph) => this.callbacks.onWaterslideSplashdown(peakMph),
+      onWaterslideFinish: () => this.callbacks.onWaterslideFinish(),
     });
     this.colliders.push(...this.rooftop.colliders);
+    this.ramps.push(...this.rooftop.ramps);
     this.interactables.push(...this.rooftop.interactables);
+    this.waterslide = this.rooftop.waterslide;
 
-    // Potted rooftop palms framing the deck corners
+    // Potted rooftop palms framing the deck corners (NW palm clear of waterslide column!)
     for (const [px, pz] of [
       [-14.2, 8.2],
       [14.2, 8.2],
       [8.4, -13.6],
-      [-11.2, -13.6],
+      [-14.6, -4.7],
     ]) {
       this.addPottedPlant(px, y0, pz, 1.15);
     }
@@ -1387,7 +1397,8 @@ export class HotelBuilder {
     dt: number,
     elapsed: number,
     playerPos: THREE.Vector3,
-    nightFactor: number
+    nightFactor: number,
+    isRidingSlide = false
   ): void {
     // 1. Gentle curtain breeze in Suite 204
     const sway = Math.sin(elapsed * 1.4) * 0.05;
@@ -1505,7 +1516,7 @@ export class HotelBuilder {
       m.emissiveIntensity = glowBoost;
     }
     this.updateSuiteFurniture(dt, elapsed, playerPos);
-    this.rooftop.update(dt, elapsed, playerPos, nightFactor);
+    this.rooftop.update(dt, elapsed, playerPos, nightFactor, isRidingSlide);
   }
 
   public updateWater(

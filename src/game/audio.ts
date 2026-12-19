@@ -17,6 +17,8 @@ export class SoundEngine {
   private screechGain: GainNode | null = null;
   private clawMotorOsc: OscillatorNode | null = null;
   private clawMotorGain: GainNode | null = null;
+  private slideWaterFilter: BiquadFilterNode | null = null;
+  private slideWaterGain: GainNode | null = null;
   private enabled = true;
   private initialized = false;
 
@@ -195,6 +197,21 @@ export class SoundEngine {
     clawMotorBand.connect(this.clawMotorGain);
     this.clawMotorGain.connect(this.masterGain);
     this.clawMotorOsc.start();
+
+    // Waterslide rushing flume water loop (reusing shower noise buffer)
+    const slideSrc = this.ctx.createBufferSource();
+    slideSrc.buffer = showerBuffer;
+    slideSrc.loop = true;
+    this.slideWaterFilter = this.ctx.createBiquadFilter();
+    this.slideWaterFilter.type = 'bandpass';
+    this.slideWaterFilter.frequency.value = 950;
+    this.slideWaterFilter.Q.value = 0.75;
+    this.slideWaterGain = this.ctx.createGain();
+    this.slideWaterGain.gain.value = 0.0;
+    slideSrc.connect(this.slideWaterFilter);
+    this.slideWaterFilter.connect(this.slideWaterGain);
+    this.slideWaterGain.connect(this.masterGain);
+    slideSrc.start();
   }
 
   public isEnabled(): boolean {
@@ -673,6 +690,75 @@ export class SoundEngine {
       gain.connect(this.masterGain);
       osc.start(t);
       osc.stop(t + 0.19);
+    });
+  }
+
+  public updateSlideRide(active: boolean, speedRatio: number): void {
+    if (!this.ctx || !this.slideWaterGain || !this.slideWaterFilter) return;
+    const now = this.ctx.currentTime;
+    const r = Math.max(0, Math.min(1, speedRatio));
+    this.slideWaterFilter.frequency.setTargetAtTime(650 + r * 1950, now, 0.08);
+    this.slideWaterGain.gain.setTargetAtTime(
+      active && this.enabled ? 0.065 + r * 0.145 : 0,
+      now,
+      0.08
+    );
+  }
+
+  public playWaterSplash(): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+
+    // 1. Low impact sub-boom
+    const sub = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(135, now);
+    sub.frequency.exponentialRampToValueAtTime(38, now + 0.24);
+    subGain.gain.setValueAtTime(0.24, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    sub.connect(subGain);
+    subGain.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 0.26);
+
+    // 2. Filtered white-noise splash burst
+    const len = Math.floor(this.ctx.sampleRate * 0.85);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 0.65);
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buf;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(3400, now);
+    lp.frequency.exponentialRampToValueAtTime(550, now + 0.78);
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.28, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.82);
+    noise.connect(lp);
+    lp.connect(nGain);
+    nGain.connect(this.masterGain);
+    noise.start(now);
+    noise.stop(now + 0.84);
+
+    // 3. 4 rising bubble pops
+    [0.12, 0.22, 0.34, 0.48].forEach((offset, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t = now + offset;
+      const bub = this.ctx.createOscillator();
+      const bGain = this.ctx.createGain();
+      bub.type = 'sine';
+      bub.frequency.setValueAtTime(320 + i * 70, t);
+      bub.frequency.exponentialRampToValueAtTime(640 + i * 110, t + 0.09);
+      bGain.gain.setValueAtTime(0.065, t);
+      bGain.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
+      bub.connect(bGain);
+      bGain.connect(this.masterGain);
+      bub.start(t);
+      bub.stop(t + 0.1);
     });
   }
 }

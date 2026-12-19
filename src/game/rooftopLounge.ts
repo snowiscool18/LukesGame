@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { AABBCollider, Interactable } from './types';
+import { AABBCollider, Interactable, RampCollider } from './types';
 import {
   createGlowSpriteTexture,
   createOakFloorTexture,
@@ -19,16 +19,20 @@ import {
   SunbatherConfig,
   SunbatherHandle,
 } from './humans';
+import { WaterslideController } from './waterslide';
 
 export interface RooftopResult {
   colliders: AABBCollider[];
+  ramps: RampCollider[];
   interactables: Interactable[];
   stringSprites: THREE.Sprite[];
+  waterslide: WaterslideController;
   update: (
     dt: number,
     elapsed: number,
     playerPos: THREE.Vector3,
-    nightFactor: number
+    nightFactor: number,
+    isRidingSlide?: boolean
   ) => void;
   updateWater: (
     elapsed: number,
@@ -43,6 +47,9 @@ export interface RooftopResult {
 export interface RooftopCallbacks {
   onSit: (eyePos: THREE.Vector3, returnPos: THREE.Vector3, yaw: number, message: string) => void;
   onShowToast: (speaker: string, text: string) => void;
+  onStartWaterslide: () => void;
+  onWaterslideSplashdown: (peakMph: number) => void;
+  onWaterslideFinish: () => void;
 }
 
 export function buildLuxuryRooftopLounge(
@@ -55,6 +62,7 @@ export function buildLuxuryRooftopLounge(
   parent.add(g);
 
   const colliders: AABBCollider[] = [];
+  const ramps: RampCollider[] = [];
   const interactables: Interactable[] = [];
   const stringSprites: THREE.Sprite[] = [];
   const curtainGroups: THREE.Group[] = [];
@@ -213,7 +221,7 @@ export function buildLuxuryRooftopLounge(
     new THREE.MeshPhysicalMaterial({ color: '#ff7066', roughness: 0.28, clearcoat: 0.65 })
   );
   floatRing.rotation.x = Math.PI / 2;
-  floatRing.position.set(poolX - 2.4, y0 + 0.42, poolZ - 0.5);
+  floatRing.position.set(poolX + 2.4, y0 + 0.42, poolZ - 1.35);
   g.add(floatRing);
 
   // === 2. BRAND-NEW LUXURY STEAMING HOT TUB / JACUZZI ===
@@ -659,8 +667,8 @@ export function buildLuxuryRooftopLounge(
   // === 8. EDISON STRING LIGHTS ON REAL SAGGING CABLES ===
   const wireMat = new THREE.MeshStandardMaterial({ color: '#242933', roughness: 0.7 });
   const poleCoords = [
-    [-11.5, -5.5],
-    [7.5, -5.5],
+    [-11.5, -3.4],
+    [7.5, -3.4],
     [-11.5, 7.8],
     [7.5, 7.8],
   ];
@@ -669,7 +677,7 @@ export function buildLuxuryRooftopLounge(
     p.position.set(px, y0 + 1.72, pz);
     g.add(p);
   }
-  for (const sz of [-5.5, 7.8]) {
+  for (const sz of [-3.4, 7.8]) {
     const wirePts: THREE.Vector3[] = [];
     for (let i = 0; i <= 10; i++) {
       const t = i / 10;
@@ -698,11 +706,31 @@ export function buildLuxuryRooftopLounge(
     g.add(new THREE.Mesh(new THREE.TubeGeometry(wireCurve, 24, 0.015, 6, false), wireMat));
   }
 
+  // === 9. HUGE TOWERING SPIRAL WATERSLIDE (MERIDIAN PLUNGE) ===
+  const waterslide = new WaterslideController(y0, sound, {
+    onStartRide: callbacks.onStartWaterslide,
+    onSplashdown: callbacks.onWaterslideSplashdown,
+    onFinishRide: callbacks.onWaterslideFinish,
+    onShowToast: callbacks.onShowToast,
+  });
+  g.add(waterslide.group);
+  colliders.push(...waterslide.colliders);
+  ramps.push(...waterslide.ramps);
+  interactables.push(...waterslide.interactables);
+
   return {
     colliders,
+    ramps,
     interactables,
     stringSprites,
-    update: (dt: number, elapsed: number, playerPos: THREE.Vector3, nightFactor: number) => {
+    waterslide,
+    update: (
+      dt: number,
+      elapsed: number,
+      playerPos: THREE.Vector3,
+      nightFactor: number,
+      isRidingSlide = false
+    ) => {
       // Gentle breeze on cabana curtains
       for (let i = 0; i < curtainGroups.length; i++) {
         curtainGroups[i].rotation.z = Math.sin(elapsed * 1.5 + i * 1.4) * 0.045;
@@ -724,10 +752,10 @@ export function buildLuxuryRooftopLounge(
         Math.min(1, dt * 8)
       );
 
-      // Floating pool ring gently bobbing & drifting
+      // Floating pool ring gently bobbing & drifting on NE corner (clear of splashdown lane!)
       floatRing.position.y = y0 + 0.41 + Math.sin(elapsed * 1.8) * 0.025;
-      floatRing.position.x = poolX - 2.4 + Math.sin(elapsed * 0.45) * 0.65;
-      floatRing.position.z = poolZ - 0.5 + Math.cos(elapsed * 0.38) * 0.35;
+      floatRing.position.x = poolX + 2.4 + Math.sin(elapsed * 0.45) * 0.48;
+      floatRing.position.z = poolZ - 1.35 + Math.cos(elapsed * 0.38) * 0.28;
 
       // Hot tub bubbling rings pulsing on water
       for (let i = 0; i < bubbleMeshes.length; i++) {
@@ -762,7 +790,11 @@ export function buildLuxuryRooftopLounge(
       for (let i = 0; i < stringSprites.length; i++) {
         (stringSprites[i].material as THREE.SpriteMaterial).opacity = stringOpacity;
       }
-      void dt;
+
+      // Keep flowing waterslide textures & splash particles animating when not actively riding
+      if (!isRidingSlide) {
+        waterslide.update(dt, elapsed, { lean: 0, tuck: false }, false);
+      }
     },
     updateWater: (elapsed, sunDir, sunColor, horizon, zenith, nightFactor) => {
       updateWaterUniforms(poolWaterUniforms, elapsed, sunDir, sunColor, horizon, zenith, nightFactor);

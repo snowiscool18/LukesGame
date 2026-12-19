@@ -12,6 +12,9 @@
       <!-- Morning eyelid vignette overlay when waking up -->
       <div id="eyelid-overlay" class="eyelid-overlay"></div>
 
+      <!-- Underwater turquoise splash vignette during waterslide splashdown -->
+      <div id="splash-overlay" class="splash-overlay"></div>
+
       <!-- Top-left Zone & Clock HUD -->
       <div id="hud-top-left" class="hud-panel hud-top-left hidden">
         <div class="zone-row">
@@ -25,9 +28,9 @@
           <span class="zone-divider">•</span>
           <span id="hud-period">Morning</span>
           <span class="zone-divider">•</span>
-          <span id="hud-discoveries">Discovered 1 / 9</span>
+          <span id="hud-discoveries">Discovered 1 / 10</span>
           <span class="zone-divider">•</span>
-          <span class="version-pill" data-version>v0.0.20</span>
+          <span class="version-pill" data-version>v0.0.21</span>
         </div>
       </div>
 
@@ -111,6 +114,22 @@
         </div>
       </div>
 
+      <!-- Waterslide Ride HUD (shown while riding Meridian Plunge) -->
+      <div id="slide-hud" class="hud-panel slide-hud hidden">
+        <div class="slide-header-row">
+          <span class="slide-title">MERIDIAN PLUNGE</span>
+          <span id="slide-cam-badge" class="slide-cam-badge">1ST PERSON</span>
+        </div>
+        <div class="slide-speed-row">
+          <span id="slide-speed" class="slide-speed">0</span>
+          <span class="slide-unit">MPH</span>
+        </div>
+        <div id="slide-status" class="slide-status">Hold W/Shift to tuck &amp; boost!</div>
+        <div class="drive-bar-track">
+          <div id="slide-progress-bar" class="slide-progress-fill"></div>
+        </div>
+      </div>
+
       <!-- Elevator Floor Picker (shown when inside elevator) -->
       <div id="elevator-hud" class="hud-panel elevator-hud hidden">
         <div class="elevator-title">ELEVATOR — SELECT FLOOR</div>
@@ -142,7 +161,7 @@
       <div id="title-overlay" class="title-overlay">
         <div class="title-card">
           <div class="title-eyebrow">
-            SUITE 204 • AURELIA CITY • <span class="version-pill" data-version>v0.0.20</span>
+            SUITE 204 • AURELIA CITY • <span class="version-pill" data-version>v0.0.21</span>
           </div>
           <h1 class="title-heading">The Grand Meridian</h1>
           <p class="title-desc">
@@ -173,7 +192,7 @@
         <div class="pause-card">
           <div class="pause-header">
             <div>
-              <div class="title-eyebrow">PAUSED • <span class="version-pill" data-version>v0.0.20</span></div>
+              <div class="title-eyebrow">PAUSED • <span class="version-pill" data-version>v0.0.21</span></div>
               <h2>The Grand Meridian</h2>
             </div>
             <button id="btn-resume" class="btn-primary">Resume</button>

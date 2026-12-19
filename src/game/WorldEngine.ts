@@ -18,6 +18,8 @@ const DRIVE_CONTROLS_HTML =
   '<span><kbd>WASD</kbd> Drive</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>Space</kbd> Brake</span><span><kbd>C</kbd> Camera</span><span><kbd>F</kbd> Horn</span><span><kbd>E</kbd> Exit Car</span>';
 const CLAW_CONTROLS_HTML =
   '<span><kbd>WASD</kbd> Move Claw</span><span><kbd>Space</kbd> / <kbd>Click</kbd> Drop</span><span><kbd>C</kbd> Camera</span><span><kbd>R</kbd> Restock</span><span><kbd>E</kbd> / <kbd>Esc</kbd> Exit</span>';
+const SLIDE_CONTROLS_HTML =
+  '<span><kbd>A</kbd><kbd>D</kbd> Carve Walls</span><span><kbd>W</kbd>/<kbd>Shift</kbd> Tuck Boost</span><span><kbd>C</kbd> Camera</span><span><kbd>E</kbd>/<kbd>Esc</kbd> Exit</span>';
 
 export class WorldEngine {
   private readonly canvas: HTMLCanvasElement;
@@ -47,6 +49,9 @@ export class WorldEngine {
   private readonly clawCamPos = new THREE.Vector3();
   private readonly clawCamLook = new THREE.Vector3();
   private clawHudSig = '';
+  private ridingSlide = false;
+  private readonly slideCamPos = new THREE.Vector3();
+  private readonly slideCamLook = new THREE.Vector3();
   private readonly chaseCamPos = new THREE.Vector3();
   private currentZoneId = '';
   private clock = new THREE.Clock();
@@ -62,6 +67,7 @@ export class WorldEngine {
     { id: 'downtown-shop', title: 'Step inside one of Aurelia’s 8 downtown shops', unlocked: false },
     { id: 'drive-car', title: 'Drive a car through Aurelia City', unlocked: false },
     { id: 'claw-prize', title: 'Win a prize from the Apex Arcade Claw Machine', unlocked: false },
+    { id: 'waterslide', title: 'Ride the Giant Rooftop Waterslide into the pool', unlocked: false },
     { id: 'central-park', title: 'Explore Central Meridian Park Fountain', unlocked: false },
     { id: 'harbor-pier', title: 'Walk out onto Aurelia Harbor Pier', unlocked: false },
     { id: 'rooftop', title: 'Watch the skyline from the Rooftop Lounge', unlocked: false },
@@ -70,6 +76,7 @@ export class WorldEngine {
   // Cached DOM references
   private readonly dom = {
     eyelid: document.getElementById('eyelid-overlay')!,
+    splashOverlay: document.getElementById('splash-overlay')!,
     hudTopLeft: document.getElementById('hud-top-left')!,
     hudZone: document.getElementById('hud-zone')!,
     hudFloor: document.getElementById('hud-floor')!,
@@ -104,6 +111,11 @@ export class WorldEngine {
     clawWonCount: document.getElementById('claw-won-count')!,
     clawRemainingCount: document.getElementById('claw-remaining-count')!,
     clawPrizeShelf: document.getElementById('claw-prize-shelf')!,
+    slideHud: document.getElementById('slide-hud')!,
+    slideCamBadge: document.getElementById('slide-cam-badge')!,
+    slideSpeed: document.getElementById('slide-speed')!,
+    slideStatus: document.getElementById('slide-status')!,
+    slideProgressBar: document.getElementById('slide-progress-bar')!,
     elevatorHud: document.getElementById('elevator-hud')!,
     toastBanner: document.getElementById('toast-banner')!,
     toastSpeaker: document.getElementById('toast-speaker')!,
@@ -184,6 +196,15 @@ export class WorldEngine {
         this.player.coffeeBoostTimer = 25;
         this.showToast('Meridian Espresso', 'Fresh double espresso! You feel energized (+28% movement speed for 25s).');
       },
+      onStartWaterslide: () => this.enterWaterslide(),
+      onWaterslideSplashdown: (peakMph) => {
+        this.unlockDiscovery('waterslide');
+        this.showToast(
+          'SPLASHDOWN!',
+          `Peak speed ${peakMph} MPH! What a plunge into the Rooftop Sky Pool!`
+        );
+      },
+      onWaterslideFinish: () => this.exitWaterslide(),
     });
 
     this.city = new CityBuilder(this.scene, this.sound, {
@@ -275,6 +296,9 @@ export class WorldEngine {
     });
 
     this.dom.btnReturnRoom.addEventListener('click', () => {
+      if (this.ridingSlide) {
+        this.exitWaterslide();
+      }
       if (this.playingClaw) {
         this.exitClawMachine();
       }
@@ -335,6 +359,38 @@ export class WorldEngine {
       }
 
       if (this.paused) return;
+
+      // Waterslide ride controls
+      if (this.ridingSlide) {
+        if (e.code === 'Escape' || e.code === 'KeyE') {
+          e.preventDefault();
+          this.exitWaterslide();
+          return;
+        }
+        if (e.code === 'KeyC') {
+          e.preventDefault();
+          this.hotel.waterslide.cycleCamera();
+          return;
+        }
+        if (e.code === 'KeyT') {
+          const label = this.sky.cyclePreset();
+          this.showToast('Time of Day', `Now experiencing ${label} in Aurelia City.`);
+          return;
+        }
+        if (e.code === 'KeyM') {
+          const on = this.sound.toggle();
+          this.dom.btnToggleAudio.textContent = `Sound: ${on ? 'On' : 'Off'}`;
+          this.showToast('Audio', on ? 'Sound effects & city ambience enabled.' : 'Audio muted.');
+          return;
+        }
+        if (e.code === 'Tab') {
+          e.preventDefault();
+          this.minimapVisible = !this.minimapVisible;
+          this.dom.minimapWrap.classList.toggle('hidden', !this.minimapVisible);
+          return;
+        }
+        return;
+      }
 
       // Playable Claw Machine controls
       if (this.playingClaw) {
@@ -779,6 +835,42 @@ export class WorldEngine {
     this.dom.controlsBar.innerHTML = WALK_CONTROLS_HTML;
   }
 
+  private enterWaterslide(): void {
+    this.ridingSlide = true;
+    this.activeInteractable = null;
+    this.pendingVehiclePrompt = null;
+    this.player.enterWaterslide();
+    this.hotel.waterslide.startRide();
+
+    this.hotel.waterslide.getCameraPose(this.slideCamPos, this.slideCamLook);
+    this.camera.position.copy(this.slideCamPos);
+    this.camera.lookAt(this.slideCamLook);
+
+    this.dom.slideHud.classList.remove('hidden');
+    this.dom.crosshair.classList.add('hidden');
+    this.dom.interactPrompt.classList.add('hidden');
+    this.dom.splashOverlay.style.opacity = '0';
+    this.dom.controlsBar.innerHTML = SLIDE_CONTROLS_HTML;
+  }
+
+  private exitWaterslide(): void {
+    if (!this.ridingSlide) return;
+    this.ridingSlide = false;
+    this.hotel.waterslide.stopRide();
+    this.sound.updateSlideRide(false, 0);
+
+    const exit = this.hotel.waterslide.getExitPose();
+    this.player.exitWaterslide(exit.pos, exit.yaw);
+    this.camera.fov = 68;
+    this.camera.rotation.z = 0;
+    this.camera.updateProjectionMatrix();
+
+    this.dom.slideHud.classList.add('hidden');
+    this.dom.splashOverlay.style.opacity = '0';
+    this.dom.crosshair.classList.remove('hidden');
+    this.dom.controlsBar.innerHTML = WALK_CONTROLS_HTML;
+  }
+
   private updateClawHud(): void {
     const state = this.city.shops.clawMachine.getHudState();
     const wonSig = state.wonPrizes.map((p) => p.id).join(',');
@@ -1068,7 +1160,59 @@ export class WorldEngine {
       this.updateClawHud();
     }
 
-    this.hotel.update(dt, this.elapsed, this.player.position, this.sky.nightFactor);
+    if (this.ridingSlide) {
+      const lean = this.paused
+        ? 0
+        : (this.player.isKeyDown('KeyD') || this.player.isKeyDown('ArrowRight') ? 1 : 0) -
+          (this.player.isKeyDown('KeyA') || this.player.isKeyDown('ArrowLeft') ? 1 : 0);
+      const tuck =
+        !this.paused &&
+        (this.player.isKeyDown('KeyW') ||
+          this.player.isKeyDown('ArrowUp') ||
+          this.player.isKeyDown('ShiftLeft') ||
+          this.player.isKeyDown('ShiftRight'));
+
+      this.hotel.waterslide.update(dt, this.elapsed, { lean, tuck }, !this.paused);
+
+      // Update rider world pos so ambience & minimap track live down the spiral
+      this.hotel.waterslide.getRiderPosition(this.player.position);
+
+      const st = this.hotel.waterslide.getHudState();
+      if (this.ridingSlide) {
+        const targetPos = new THREE.Vector3();
+        const targetLook = new THREE.Vector3();
+        const { roll } = this.hotel.waterslide.getCameraPose(targetPos, targetLook);
+        const lerpRate = st.camMode === 'first' ? 14 : 8.5;
+        this.slideCamPos.lerp(targetPos, Math.min(1, dt * lerpRate));
+        this.slideCamLook.lerp(targetLook, Math.min(1, dt * lerpRate));
+        this.camera.position.copy(this.slideCamPos);
+        this.camera.lookAt(this.slideCamLook);
+        if (Math.abs(roll) > 0.001) {
+          this.camera.rotateZ(roll);
+        }
+
+        const speedRatio = Math.max(0, Math.min(1, st.speedMph / 32));
+        const targetFov = 68 + speedRatio * 15;
+        if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+          this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 6));
+          this.camera.updateProjectionMatrix();
+        }
+
+        this.dom.slideCamBadge.textContent = st.camMode === 'first' ? '1ST PERSON' : 'CHASE CAM';
+        this.dom.slideSpeed.textContent = String(st.speedMph);
+        this.dom.slideStatus.textContent = st.statusText;
+        this.dom.slideProgressBar.style.width = `${st.progressPct}%`;
+        this.dom.splashOverlay.style.opacity = st.underwaterAlpha.toFixed(3);
+      }
+    }
+
+    this.hotel.update(
+      dt,
+      this.elapsed,
+      this.player.position,
+      this.sky.nightFactor,
+      this.ridingSlide
+    );
     this.hotel.updateWater(
       this.elapsed,
       this.sky.sunDir,

@@ -716,6 +716,97 @@ kbd {
   box-shadow: 0 0 6px var(--pill-accent, #6cf5ff);
 }
 
+/* Underwater Splash Vignette Overlay */
+.splash-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 11;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(94, 244, 255, 0.34) 0%,
+    rgba(19, 175, 204, 0.62) 58%,
+    rgba(6, 78, 102, 0.85) 100%
+  );
+  transition: opacity 0.06s linear;
+}
+
+/* Waterslide Ride HUD */
+.slide-hud {
+  position: fixed;
+  right: 22px;
+  bottom: 72px;
+  width: 234px;
+  padding: 13px 16px;
+  z-index: 14;
+  pointer-events: none;
+  border-color: rgba(61, 227, 242, 0.45);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48), 0 0 22px rgba(61, 227, 242, 0.16);
+}
+
+.slide-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.slide-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #6df6ff;
+}
+
+.slide-cam-badge {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #ff9c8a;
+  background: rgba(255, 107, 87, 0.15);
+  border: 1px solid rgba(255, 107, 87, 0.42);
+  border-radius: 5px;
+  padding: 2px 6px;
+  flex-shrink: 0;
+}
+
+.slide-speed-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.slide-speed {
+  font-size: 38px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+}
+
+.slide-unit {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #6df6ff;
+}
+
+.slide-status {
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.slide-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3de3f2, #6bffad 55%, #ff6b57);
+  transition: width 0.08s linear;
+}
+
 /* Title / Wake-up Overlay */
 .title-overlay {
   position: fixed;
