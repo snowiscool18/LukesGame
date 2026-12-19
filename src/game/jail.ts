@@ -741,6 +741,9 @@ export class PolicePrecinctBuilder {
       sleeveStyle: 'short',
       shoeStyle: 'dress',
       highDetail: true,
+      avatarId: 'Police_Male_03',
+      idleClip: 'idle_look_around',
+      priority: 1,
     });
     sergeant.group.position.set(-44.6, 0.02, 107.2);
     sergeant.group.rotation.y = -Math.PI / 2;
@@ -761,17 +764,20 @@ export class PolicePrecinctBuilder {
 
     // Cell Block Guard NPC
     const guard = createRealisticStandingPerson({
-      gender: 'female',
+      gender: 'male',
       skinHex: '#ebd0b3',
       hairHex: '#3c2519',
       eyeHex: '#365269',
-      hairStyle: 'bun',
+      hairStyle: 'cropped',
       topHex: '#16233b',
       bottomHex: '#10192b',
       accentHex: '#e2ba58',
       sleeveStyle: 'long',
       shoeStyle: 'dress',
       highDetail: true,
+      avatarId: 'Police_Male_07',
+      idleClip: 'idle_look_around',
+      priority: 1,
     });
     guard.group.position.set(-45.5, 0.02, 114.6);
     guard.group.rotation.y = -Math.PI / 2;

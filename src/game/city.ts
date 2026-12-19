@@ -47,6 +47,8 @@ interface Pedestrian {
   targetIdx: number;
   speed: number;
   phase: number;
+  setAction?: (action: string) => void;
+  setWalkSpeed?: (mps: number) => void;
 }
 
 interface FountainDrop {
@@ -1490,9 +1492,31 @@ export class CityBuilder {
       [new THREE.Vector2(-2.5, 165), new THREE.Vector2(-2.5, 184), new THREE.Vector2(2.5, 184), new THREE.Vector2(2.5, 165)],
     ];
 
+    const PEDESTRIAN_AVATARS = [
+      'Female_Adult_01',
+      'Male_Adult_01',
+      'Female_Adult_02',
+      'Male_Adult_02',
+      'Female_Adult_05',
+      'Male_Adult_04',
+      'Female_Adult_08',
+      'Male_Adult_06',
+      'Female_Party_01',
+      'Male_Adult_08',
+      'Female_Party_02',
+      'Male_Adult_12',
+      'Business_Female_01',
+      'Business_Male_02',
+      'Business_Female_03',
+      'Business_Male_04',
+    ];
+
     for (let i = 0; i < 28; i++) {
       const route = routes[i % routes.length];
-      const isFemale = i % 2 === 0;
+      const avatarId = PEDESTRIAN_AVATARS[i % PEDESTRIAN_AVATARS.length];
+      const isFemale = avatarId.includes('Female');
+      const walkClip = i % 3 === 0 ? 'stroll' : 'walk';
+      const speed = 1.25 + (i % 4) * 0.16;
       const person = createRealisticStandingPerson({
         gender: isFemale ? 'female' : 'male',
         skinHex: skinTones[i % skinTones.length],
@@ -1507,10 +1531,15 @@ export class CityBuilder {
         hasStubble: !isFemale && i % 3 === 1,
         sleeveStyle: sleeveStyles[i % sleeveStyles.length],
         shoeStyle: i % 2 === 0 ? 'sneaker' : 'dress',
-        sunglasses: i % 4 === 0 ? (isFemale ? 'cateye' : 'aviator') : 'none',
-        heightScale: isFemale ? 0.94 + (i % 3) * 0.025 : 0.99 + (i % 3) * 0.025,
-        highDetail: false, // Balanced geometry detail for silky 60fps across 28 strolling citizens!
+        sunglasses: i % 5 === 0 ? (isFemale ? 'cateye' : 'aviator') : 'none',
+        heightScale: 0.96 + (i % 3) * 0.025,
+        highDetail: false,
+        avatarId,
+        walkClip,
+        priority: 2,
       });
+      person.setWalkSpeed?.(speed);
+      person.setAction?.(walkClip);
 
       const startIdx = i % route.length;
       const nextIdx = (startIdx + 1) % route.length;
@@ -1527,8 +1556,10 @@ export class CityBuilder {
         rightArm: person.rightArm,
         waypoints: route,
         targetIdx: nextIdx,
-        speed: 1.35 + (i % 4) * 0.24,
+        speed,
         phase: i * 1.1,
+        setAction: person.setAction,
+        setWalkSpeed: person.setWalkSpeed,
       });
     }
   }

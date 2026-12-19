@@ -13,6 +13,7 @@ import { AABBCollider, DiscoveryItem, Interactable, ZoneInfo } from './types';
 import { DrivableVehicle } from './vehicles';
 import { getItemSvgIcon, HeldItemRenderer, InventoryManager } from './inventory';
 import { PoliceSystem } from './police';
+import { preloadRocketboxHumans, updateAllRocketboxHumans } from './humans';
 
 const WALK_CONTROLS_HTML =
   '<span><kbd>WASD</kbd> Move</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>E</kbd> Interact</span><span><kbd>1-9</kbd> Hotbar</span><span><kbd>F</kbd> Use Item</span><span><kbd>T</kbd> Time</span><span><kbd>H</kbd> Menu</span>';
@@ -358,6 +359,7 @@ export class WorldEngine {
     this.renderHotbar();
     this.updateHealthHud();
     this.renderDiscoveryList();
+    preloadRocketboxHumans();
     this.animate();
   }
 
@@ -1813,6 +1815,7 @@ export class WorldEngine {
       this.playingClaw,
       this.isJailed
     );
+    updateAllRocketboxHumans(dt, this.elapsed, this.player.position);
     this.city.updateWater(
       this.elapsed,
       this.sky.sunDir,

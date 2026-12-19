@@ -1,0 +1,1260 @@
+import * as THREE from 'three';
+import { type GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+
+/**
+ * Photorealistic rigged human loader, mocap animator, ARKit face controller,
+ * sunbather texture recolorer, and analytic Biped poser for Microsoft Rocketbox
+ * avatars (MIT License, ch-bas/rocketbox-threejs v0.1.5).
+ */
+
+export type RocketboxSkeleton = 'female' | 'male';
+
+export interface RocketboxHeadAccessoryHooks {
+  addSunglasses: (headAnchor: THREE.Group, style: 'aviator' | 'cateye', isFemale: boolean) => void;
+  addSunHat: (headAnchor: THREE.Group, ribbonHex: string) => void;
+}
+
+export interface RocketboxStandingOpts {
+  avatarId: string;
+  gender: 'male' | 'female';
+  idleClip?: string;
+  walkClip?: string;
+  priority?: 1 | 2;
+  heightScale?: number;
+  smileAmount?: number;
+  sunglasses?: 'aviator' | 'cateye' | 'none';
+  phase?: number;
+  accessories?: RocketboxHeadAccessoryHooks;
+}
+
+export interface RocketboxSunbatherOpts {
+  skinHex: string;
+  hairHex: string;
+  bikiniHex: string;
+  hasHat: boolean;
+  sunglasses: 'aviator' | 'cateye' | 'none';
+  pose: 0 | 1 | 2;
+  phase?: number;
+  accessories: RocketboxHeadAccessoryHooks;
+}
+
+export interface RocketboxStandingController {
+  root: THREE.Group;
+  setAction: (action: string) => void;
+  setWalkSpeed: (mps: number) => void;
+  setLookBias: (yaw: number) => void;
+  isLoaded: () => boolean;
+}
+
+export interface RocketboxSunbatherController {
+  root: THREE.Group;
+  headAnchor: THREE.Group;
+  isLoaded: () => boolean;
+}
+
+interface LoadedTemplate {
+  scene: THREE.Group;
+  skeleton: RocketboxSkeleton;
+  legLength: number;
+  hipHeight: number;
+  bonesByKey: Map<string, string>; // boneKey -> exact GLTFLoader node name
+}
+
+interface ClipMeta {
+  category: string;
+  loop: boolean;
+  rootMotion: 'none' | 'xy' | 'xyz';
+  speed: number | null;
+}
+
+interface LoadedClipSet {
+  skeleton: RocketboxSkeleton;
+  hipHeight: number;
+  clips: Map<string, { clip: THREE.AnimationClip; inPlace?: THREE.AnimationClip; meta: ClipMeta }>;
+}
+
+const DEFAULT_BASE_URL = '/assets/humans';
+let assetBaseUrl = DEFAULT_BASE_URL;
+
+export function setRocketboxBaseUrl(url: string): void {
+  assetBaseUrl = url.replace(/\/+$/, '');
+}
+
+const PRIORITY_1_AVATARS = [
+  'Business_Male_01',
+  'Sports_Female_01',
+  'Business_Male_06',
+  'Police_Male_03',
+  'Police_Male_07',
+  'Chef_Female_01',
+];
+
+const PRIORITY_2_AVATARS = [
+  'Business_Female_01',
+  'Business_Female_03',
+  'Business_Male_02',
+  'Business_Male_04',
+  'Female_Adult_01',
+  'Female_Adult_02',
+  'Female_Adult_05',
+  'Female_Adult_08',
+  'Female_Party_01',
+  'Female_Party_02',
+  'Male_Adult_01',
+  'Male_Adult_02',
+  'Male_Adult_04',
+  'Male_Adult_06',
+  'Male_Adult_08',
+  'Male_Adult_12',
+];
+
+const FEMALE_LEG_LEN = 0.8344;
+const MALE_LEG_LEN = 0.8023;
+const FALLBACK_WALK_SPEED = 1.214;
+const FALLBACK_STROLL_SPEED = 0.926;
+
+function boneKey(name: string): string {
+  return name.trim().replace(/[\s_]+/g, '_');
+}
+
+function isBrowserEnv(): boolean {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined' || typeof document === 'undefined') {
+    return false;
+  }
+  const origin = window.location?.origin ?? '';
+  return /^https?:/.test(origin) || /^https?:/.test(assetBaseUrl);
+}
+
+let sharedLoaderPromise: Promise<GLTFLoader> | null = null;
+function getLoader(): Promise<GLTFLoader> {
+  if (!sharedLoaderPromise) {
+    sharedLoaderPromise = (async () => {
+      await MeshoptDecoder.ready;
+      const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
+      return loader;
+    })();
+  }
+  return sharedLoaderPromise;
+}
+
+const templateCache = new Map<string, Promise<LoadedTemplate | null>>();
+const clipSetCache = new Map<RocketboxSkeleton, Promise<LoadedClipSet | null>>();
+const pendingPromises = new Set<Promise<void>>();
+let preloadStarted = false;
+
+// Priority concurrency limiter for streaming avatar GLBs without frame hitches
+let activeLoads = 0;
+const MAX_CONCURRENT_P2 = 3;
+const p2Queue: (() => void)[] = [];
+
+function runWithLimit(priority: 1 | 2, task: () => Promise<void>): Promise<void> {
+  if (priority === 1) {
+    return task();
+  }
+  return new Promise((resolve) => {
+    const start = () => {
+      activeLoads++;
+      task().finally(() => {
+        activeLoads--;
+        const next = p2Queue.shift();
+        if (next) next();
+        resolve();
+      });
+    };
+    if (activeLoads < MAX_CONCURRENT_P2) {
+      start();
+    } else {
+      p2Queue.push(start);
+    }
+  });
+}
+
+function measureRig(root: THREE.Object3D): { legLength: number; hipHeight: number } {
+  let result: { legLength: number; hipHeight: number } | null = null;
+  root.traverse((obj) => {
+    if (result) return;
+    const sm = obj as THREE.SkinnedMesh;
+    if (!sm.isSkinnedMesh || !sm.skeleton) return;
+    const inv = (key: string) => {
+      const idx = sm.skeleton.bones.findIndex((b) => boneKey(b.name) === key);
+      return idx >= 0 ? sm.skeleton.boneInverses[idx] : undefined;
+    };
+    const pelvis = inv('Bip01_Pelvis');
+    const foot = inv('Bip01_L_Foot');
+    const toe = inv('Bip01_L_Toe0');
+    if (!pelvis || !foot || !toe) return;
+    const inPelvis = (m: THREE.Matrix4) =>
+      new THREE.Vector3().setFromMatrixPosition(
+        new THREE.Matrix4().copy(pelvis).multiply(new THREE.Matrix4().copy(m).invert())
+      );
+    const rot = new THREE.Quaternion();
+    new THREE.Matrix4().copy(pelvis).invert().decompose(new THREE.Vector3(), rot, new THREE.Vector3());
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(rot.clone().invert());
+    result = {
+      legLength: inPelvis(foot).length(),
+      hipHeight: -inPelvis(toe).dot(up),
+    };
+  });
+  return result ?? { legLength: MALE_LEG_LEN, hipHeight: 0.9 };
+}
+
+function polishMaterials(root: THREE.Object3D): void {
+  const seen = new Set<THREE.Material>();
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+      // KHR_mesh_quantization & bone motion shift vertices away from static bind bounds
+      mesh.frustumCulled = false;
+    }
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      if (!m || seen.has(m)) continue;
+      seen.add(m);
+      const std = m as THREE.MeshStandardMaterial;
+      if (!std.isMeshStandardMaterial) continue;
+
+      const isHairOrOpacity =
+        std.transparent || /opacity|hair|lash|glass/i.test(std.name || '');
+
+      if (isHairOrOpacity && /glass/i.test(std.name || '')) {
+        std.envMapIntensity = 1.4;
+        std.side = THREE.DoubleSide;
+      } else if (isHairOrOpacity) {
+        // Crisp alpha cutout avoids back-to-front hair-card sorting glitches
+        std.side = THREE.DoubleSide;
+        std.alphaTest = Math.max(std.alphaTest || 0, 0.36);
+        std.transparent = false;
+        std.depthWrite = true;
+        std.roughness = Math.max(std.roughness ?? 0.65, 0.68);
+        std.metalness = 0.0;
+        std.envMapIntensity = 0.55;
+      } else {
+        std.envMapIntensity = 0.72;
+        if (std.normalMap) {
+          std.normalScale.set(1, 1);
+        }
+        if (std.map) {
+          std.map.anisotropy = 4;
+        }
+      }
+      std.needsUpdate = true;
+    }
+  });
+}
+
+function loadAvatarTemplate(avatarId: string, priority: 1 | 2 = 2): Promise<LoadedTemplate | null> {
+  if (!isBrowserEnv()) return Promise.resolve(null);
+  const existing = templateCache.get(avatarId);
+  if (existing) return existing;
+
+  const p = (async (): Promise<LoadedTemplate | null> => {
+    try {
+      const loader = await getLoader();
+      let gltf: GLTF | null = null;
+      await runWithLimit(priority, async () => {
+        gltf = await loader.loadAsync(`${assetBaseUrl}/${encodeURIComponent(avatarId)}.mid.glb`);
+      });
+      if (!gltf) return null;
+      const scene = (gltf as GLTF).scene;
+      polishMaterials(scene);
+
+      const bonesByKey = new Map<string, string>();
+      scene.traverse((o) => {
+        if (o.name) {
+          const key = boneKey(o.name);
+          if (!bonesByKey.has(key)) bonesByKey.set(key, o.name);
+        }
+      });
+
+      const { legLength, hipHeight } = measureRig(scene);
+      const skeleton: RocketboxSkeleton =
+        Math.abs(legLength - FEMALE_LEG_LEN) < Math.abs(legLength - MALE_LEG_LEN)
+          ? 'female'
+          : 'male';
+
+      return { scene, skeleton, legLength, hipHeight, bonesByKey };
+    } catch (err) {
+      console.warn(`[Rocketbox] Failed to load avatar ${avatarId}:`, err);
+      return null;
+    }
+  })();
+
+  templateCache.set(avatarId, p);
+  return p;
+}
+
+function extractClipExtras(gltf: GLTF): Map<string, ClipMeta> {
+  const out = new Map<string, ClipMeta>();
+  const stored = gltf.parser?.json?.animations as
+    | { name?: string; extras?: Partial<ClipMeta> }[]
+    | undefined;
+  gltf.animations.forEach((clip, idx) => {
+    const u = (clip as { userData?: Partial<ClipMeta> }).userData;
+    const raw =
+      u && typeof u.category === 'string'
+        ? u
+        : stored?.[idx]?.name === clip.name
+          ? stored[idx]?.extras
+          : stored?.find((s) => s.name === clip.name)?.extras;
+    out.set(clip.name, {
+      category: typeof raw?.category === 'string' ? raw.category : 'idle',
+      loop: raw?.loop !== false,
+      rootMotion:
+        raw?.rootMotion === 'xy' || raw?.rootMotion === 'xyz' ? raw.rootMotion : 'none',
+      speed: typeof raw?.speed === 'number' ? raw.speed : null,
+    });
+  });
+  return out;
+}
+
+function loadClipSet(skeleton: RocketboxSkeleton): Promise<LoadedClipSet | null> {
+  if (!isBrowserEnv()) return Promise.resolve(null);
+  const existing = clipSetCache.get(skeleton);
+  if (existing) return existing;
+
+  const p = (async (): Promise<LoadedClipSet | null> => {
+    try {
+      const loader = await getLoader();
+      const gltf = await loader.loadAsync(`${assetBaseUrl}/rocketbox-anims-${skeleton}.glb`);
+      const extras = extractClipExtras(gltf);
+      const userData = gltf.scene.userData as { rocketbox?: { restPelvisHeight?: number } };
+      let hipHeight =
+        typeof userData?.rocketbox?.restPelvisHeight === 'number'
+          ? userData.rocketbox.restPelvisHeight
+          : 0.9;
+      if (!hipHeight) {
+        gltf.scene.traverse((o) => {
+          if (boneKey(o.name) === 'Bip01_Pelvis') hipHeight = o.position.y;
+        });
+      }
+
+      const clips = new Map<
+        string,
+        { clip: THREE.AnimationClip; inPlace?: THREE.AnimationClip; meta: ClipMeta }
+      >();
+      for (const clip of gltf.animations) {
+        const meta = extras.get(clip.name) ?? {
+          category: 'idle',
+          loop: true,
+          rootMotion: 'none' as const,
+          speed: null,
+        };
+        clips.set(clip.name, { clip, meta });
+      }
+      return { skeleton, hipHeight, clips };
+    } catch (err) {
+      console.warn(`[Rocketbox] Failed to load ${skeleton} clips:`, err);
+      return null;
+    }
+  })();
+
+  clipSetCache.set(skeleton, p);
+  return p;
+}
+
+/** Pre-streams hero avatars + shared clips immediately, then secondary crowds at low concurrency */
+export function preloadRocketboxHumans(): void {
+  if (!isBrowserEnv() || preloadStarted) return;
+  preloadStarted = true;
+  loadClipSet('male');
+  loadClipSet('female');
+  for (const id of PRIORITY_1_AVATARS) {
+    loadAvatarTemplate(id, 1);
+  }
+  for (const id of PRIORITY_2_AVATARS) {
+    loadAvatarTemplate(id, 2);
+  }
+}
+
+export async function waitForRocketboxHumans(): Promise<void> {
+  while (pendingPromises.size > 0) {
+    await Promise.allSettled([...pendingPromises]);
+  }
+}
+
+// ============================================================================
+// CLIP BINDING & IN-PLACE LOCOMOTION
+// ============================================================================
+
+const boundClipCache = new WeakMap<THREE.AnimationClip, Map<string, THREE.AnimationClip>>();
+
+function bindClipToAvatar(
+  clip: THREE.AnimationClip,
+  bonesByKey: Map<string, string>,
+  hipScale: number,
+  inPlace: boolean
+): THREE.AnimationClip {
+  const cacheKey = `${inPlace ? 'ip' : 'rm'}:${hipScale.toFixed(3)}:${bonesByKey.size}`;
+  let perClip = boundClipCache.get(clip);
+  if (!perClip) {
+    perClip = new Map();
+    boundClipCache.set(clip, perClip);
+  }
+  const hit = perClip.get(cacheKey);
+  if (hit) return hit;
+
+  const tracks: THREE.KeyframeTrack[] = [];
+  for (const track of clip.tracks) {
+    const parsed = THREE.PropertyBinding.parseTrackName(track.name);
+    const key = boneKey(parsed.nodeName);
+    const targetName = bonesByKey.get(key);
+    if (!targetName) {
+      // Morph target tracks bind to mesh names (e.g. f001_head) — keep them intact
+      if (parsed.propertyName === 'morphTargetInfluences') {
+        tracks.push(track);
+      }
+      continue;
+    }
+
+    const isPosition = parsed.propertyName === 'position';
+    if (isPosition && key !== 'Bip01_Pelvis' && key !== 'Bip01') {
+      // Preserve this avatar's own bone proportions (rootPositionOnly)
+      continue;
+    }
+
+    const newName = `${targetName}.${parsed.propertyName}`;
+    if (isPosition) {
+      const vals = Float32Array.from(track.values);
+      if (inPlace && vals.length >= 3) {
+        const x0 = vals[0];
+        const z0 = vals[2];
+        for (let i = 0; i < vals.length; i += 3) {
+          vals[i] = x0 * hipScale;
+          vals[i + 1] = vals[i + 1] * hipScale;
+          vals[i + 2] = z0 * hipScale;
+        }
+      } else {
+        for (let i = 0; i < vals.length; i++) {
+          vals[i] *= hipScale;
+        }
+      }
+      tracks.push(new THREE.VectorKeyframeTrack(newName, Float32Array.from(track.times), vals));
+    } else if (parsed.propertyName === 'quaternion') {
+      tracks.push(
+        new THREE.QuaternionKeyframeTrack(
+          newName,
+          Float32Array.from(track.times),
+          Float32Array.from(track.values)
+        )
+      );
+    } else {
+      const cloned = track.clone();
+      cloned.name = newName;
+      tracks.push(cloned);
+    }
+  }
+
+  const bound = new THREE.AnimationClip(
+    `${clip.name}_${inPlace ? 'ip' : 'rm'}`,
+    clip.duration,
+    tracks,
+    clip.blendMode
+  );
+  perClip.set(cacheKey, bound);
+  return bound;
+}
+
+// ============================================================================
+// HEAD ACCESSORY MOUNTING (CONVERTS BIPED HEAD FRAME TO STANDARD +X RIGHT / +Y UP / +Z FWD)
+// ============================================================================
+
+function attachHeadAnchor(headBone: THREE.Object3D, isFemale: boolean): THREE.Group {
+  const anchor = new THREE.Group();
+  // Measured on Rocketbox Biped rig:
+  //   Bone +X = UP (top of skull), Bone +Y = FORWARD (face), Bone +Z = LEFT (+X_char)
+  // Proper right-handed character frame (det = +1): +X = LEFT (+BoneZ), +Y = UP (+BoneX), +Z = FORWARD (+BoneY)
+  const basis = new THREE.Matrix4().makeBasis(
+    new THREE.Vector3(0, 0, 1),
+    new THREE.Vector3(1, 0, 0),
+    new THREE.Vector3(0, 1, 0)
+  );
+  anchor.quaternion.setFromRotationMatrix(basis);
+  // Offset up from base-of-skull pivot to eye/bridge level
+  anchor.position.set(isFemale ? 0.088 : 0.094, isFemale ? 0.012 : 0.015, 0);
+  headBone.add(anchor);
+  return anchor;
+}
+
+// ============================================================================
+// SUNBATHER PHOTOREALISTIC TEXTURE RECOLORING (PRESERVES 1024px FOLDS & FLOWERS)
+// ============================================================================
+
+interface SunbatherStylePreset {
+  bikiniTargetHue: number; // degrees
+  bikiniSatMul: number;
+  bikiniValMul: number;
+  skinMul: [number, number, number];
+  hairMul: [number, number, number]; // [1,1,1] keeps original honey-blonde
+  recolorHair: boolean;
+}
+
+const SUNBATHER_PRESETS: Record<0 | 1 | 2, SunbatherStylePreset> = {
+  0: {
+    // Coral-red floral bikini, golden sun-kissed tan, rich chestnut brunette hair
+    bikiniTargetHue: 356,
+    bikiniSatMul: 1.06,
+    bikiniValMul: 1.08,
+    skinMul: [0.97, 0.91, 0.84],
+    hairMul: [0.42, 0.30, 0.23],
+    recolorHair: true,
+  },
+  1: {
+    // Tropical turquoise floral bikini, warm bronze tan, espresso dark hair
+    bikiniTargetHue: 182,
+    bikiniSatMul: 1.05,
+    bikiniValMul: 1.12,
+    skinMul: [0.83, 0.72, 0.62],
+    hairMul: [0.22, 0.17, 0.14],
+    recolorHair: true,
+  },
+  2: {
+    // Sunset gold floral bikini, sunlit fair skin, natural honey-blonde hair
+    bikiniTargetHue: 43,
+    bikiniSatMul: 1.08,
+    bikiniValMul: 1.24,
+    skinMul: [1.02, 1.01, 0.99],
+    hairMul: [1, 1, 1],
+    recolorHair: false,
+  },
+};
+
+function drawTextureToCanvas(src: THREE.Texture): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
+  const img = src.image as HTMLImageElement | ImageBitmap | HTMLCanvasElement | undefined;
+  if (!img) return null;
+  const w = (img as HTMLImageElement).naturalWidth || img.width || 1024;
+  const h = (img as HTMLImageElement).naturalHeight || img.height || 1024;
+  if (!w || !h) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.drawImage(img as CanvasImageSource, 0, 0, w, h);
+  return { canvas, ctx };
+}
+
+function makeRecoloredTexture(canvas: HTMLCanvasElement, src: THREE.Texture): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  // CRITICAL: glTF WebP textures use flipY = false!
+  tex.flipY = src.flipY;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = src.wrapS;
+  tex.wrapT = src.wrapT;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const variantMatCache = new Map<string, { body?: THREE.CanvasTexture; head?: THREE.CanvasTexture }>();
+
+function applySunbatherVariantMaps(root: THREE.Object3D, pose: 0 | 1 | 2): void {
+  const preset = SUNBATHER_PRESETS[pose];
+  const key = `sb-variant-${pose}`;
+  let cached = variantMatCache.get(key);
+  if (!cached) {
+    cached = {};
+    variantMatCache.set(key, cached);
+  }
+
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const origMat = mesh.material as THREE.MeshStandardMaterial;
+    if (!origMat || !origMat.isMeshStandardMaterial || !origMat.map) return;
+
+    const mName = (origMat.name || '').toLowerCase();
+    if (mName.includes('body')) {
+      if (!cached!.body) {
+        const dc = drawTextureToCanvas(origMat.map);
+        if (dc) {
+          const { canvas, ctx } = dc;
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const d = imgData.data;
+          const [sr, sg, sb] = preset.skinMul;
+          const satMul = preset.bikiniSatMul;
+          const valMul = preset.bikiniValMul;
+          // Precompute unit-value, full-saturation target hue RGB once (zero per-pixel allocations!)
+          const hSec = preset.bikiniTargetHue / 60;
+          const f = 1 - Math.abs((hSec % 2) - 1);
+          let hr0 = 0;
+          let hg0 = 0;
+          let hb0 = 0;
+          if (hSec < 1) { hr0 = 1; hg0 = f; }
+          else if (hSec < 2) { hr0 = f; hg0 = 1; }
+          else if (hSec < 3) { hg0 = 1; hb0 = f; }
+          else if (hSec < 4) { hg0 = f; hb0 = 1; }
+          else if (hSec < 5) { hr0 = f; hb0 = 1; }
+          else { hr0 = 1; hb0 = f; }
+
+          for (let i = 0; i < d.length; i += 4) {
+            const r = d[i];
+            const g = d[i + 1];
+            const b = d[i + 2];
+            if (r + g + b < 18) continue;
+
+            const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+            const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+            const delta = maxC - minC;
+            const s = maxC === 0 ? 0 : delta / maxC;
+            const v = maxC / 255;
+
+            // Surgical magenta/pink bikini mask: skin ALWAYS has b <= g, magenta bikini has b > g + 6
+            let isPinkBikini = false;
+            if (r > g + 22 && b > g + 6 && s > 0.22 && v > 0.12 && delta > 0) {
+              let h = 0;
+              if (maxC === r) h = ((g - b) / delta) % 6;
+              else if (maxC === g) h = (b - r) / delta + 2;
+              else h = (r - g) / delta + 4;
+              h *= 60;
+              if (h < 0) h += 360;
+              isPinkBikini = h >= 285 || h <= 14;
+            }
+
+            if (isPinkBikini) {
+              const ns = s * satMul > 1 ? 1 : s * satMul;
+              const nv = v * valMul > 1 ? 1 : v * valMul;
+              const c = nv * ns;
+              const m = nv - c;
+              d[i] = Math.round((hr0 * c + m) * 255);
+              d[i + 1] = Math.round((hg0 * c + m) * 255);
+              d[i + 2] = Math.round((hb0 * c + m) * 255);
+            } else if (!(s < 0.16 && v > 0.72)) {
+              // Recolor skin while leaving crisp white hibiscus petals pure white
+              const nr = (r * sr + 0.5) | 0;
+              const ng = (g * sg + 0.5) | 0;
+              const nb = (b * sb + 0.5) | 0;
+              d[i] = nr > 255 ? 255 : nr;
+              d[i + 1] = ng > 255 ? 255 : ng;
+              d[i + 2] = nb > 255 ? 255 : nb;
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+          cached!.body = makeRecoloredTexture(canvas, origMat.map);
+        }
+      }
+      if (cached!.body) {
+        const cloned = origMat.clone();
+        cloned.map = cached!.body;
+        cloned.envMapIntensity = 0.78;
+        cloned.needsUpdate = true;
+        mesh.material = cloned;
+      }
+    } else if (mName.includes('head')) {
+      // Skip expensive 1024x1024 head loop for natural blonde pose 2 (uses studio original directly!)
+      if (!preset.recolorHair) {
+        origMat.envMapIntensity = 0.72;
+        return;
+      }
+      if (!cached!.head) {
+        const dc = drawTextureToCanvas(origMat.map);
+        if (dc) {
+          const { canvas, ctx } = dc;
+          const W = canvas.width;
+          const H = canvas.height;
+          const imgData = ctx.getImageData(0, 0, W, H);
+          const d = imgData.data;
+          const [sr, sg, sb] = preset.skinMul;
+          const [hr, hg, hb] = preset.hairMul;
+
+          for (let y = 0; y < H; y++) {
+            const yn = y / H;
+            const rowBase = y * W;
+            const inTopZone = yn < 0.44;
+            const inBunY = yn > 0.68;
+            const topFade = inTopZone ? Math.min(1, Math.max(0, (0.44 - yn) / 0.08)) : 0;
+            for (let x = 0; x < W; x++) {
+              const i = (rowBase + x) * 4;
+              const r = d[i];
+              const g = d[i + 1];
+              const b = d[i + 2];
+              if (r + g + b < 18) continue;
+
+              const xn = x / W;
+              // Protect bottom-left eyeball & teeth/mouth interior UV islands
+              if (inBunY && xn < 0.44) continue;
+
+              const inHairZone = inTopZone || (inBunY && xn > 0.54);
+              let hairW = 0;
+              if (inHairZone) {
+                // Rosy-peach skin has (r-g)/(g-b) >= 1.12; blonde/olive hair has <= 0.92
+                const rg = r > g ? r - g : 0;
+                const gb = g - b > 8 ? g - b : 8;
+                const yellowIdx = rg / gb;
+                let t = (1.14 - yellowIdx) / 0.24;
+                if (t < 0) t = 0;
+                else if (t > 1) t = 1;
+                hairW = t * t * (3 - 2 * t) * (inBunY && xn > 0.54 ? 1 : topFade);
+              }
+
+              if (hairW > 0.01) {
+                const mr = sr + (hr - sr) * hairW;
+                const mg = sg + (hg - sg) * hairW;
+                const mb = sb + (hb - sb) * hairW;
+                const nr = (r * mr + 0.5) | 0;
+                const ng = (g * mg + 0.5) | 0;
+                const nb = (b * mb + 0.5) | 0;
+                d[i] = nr > 255 ? 255 : nr;
+                d[i + 1] = ng > 255 ? 255 : ng;
+                d[i + 2] = nb > 255 ? 255 : nb;
+              } else {
+                const nr = (r * sr + 0.5) | 0;
+                const ng = (g * sg + 0.5) | 0;
+                const nb = (b * sb + 0.5) | 0;
+                d[i] = nr > 255 ? 255 : nr;
+                d[i + 1] = ng > 255 ? 255 : ng;
+                d[i + 2] = nb > 255 ? 255 : nb;
+              }
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+          cached!.head = makeRecoloredTexture(canvas, origMat.map);
+        }
+      }
+      if (cached!.head) {
+        const cloned = origMat.clone();
+        cloned.map = cached!.head;
+        cloned.envMapIntensity = 0.72;
+        cloned.needsUpdate = true;
+        mesh.material = cloned;
+      }
+    }
+  });
+}
+
+// ============================================================================
+// ANALYTIC RECLINED SUNBATHER SKELETAL POSER (EXACT LOUNGER CONTACT)
+// ============================================================================
+
+const _tmpRootInv = new THREE.Matrix4();
+const _tmpBonePos = new THREE.Vector3();
+const _tmpChildPos = new THREE.Vector3();
+const _tmpParentQ = new THREE.Quaternion();
+const _tmpCurDir = new THREE.Vector3();
+const _tmpWantDir = new THREE.Vector3();
+const _tmpDeltaQ = new THREE.Quaternion();
+
+function aimBoneInRootSpace(
+  root: THREE.Object3D,
+  bone: THREE.Object3D | undefined,
+  childBone: THREE.Object3D | undefined,
+  targetInRoot: THREE.Vector3
+): void {
+  if (!bone || !childBone || !bone.parent) return;
+  root.updateMatrixWorld(true);
+  _tmpRootInv.copy(root.matrixWorld).invert();
+
+  bone.getWorldPosition(_tmpBonePos).applyMatrix4(_tmpRootInv);
+  childBone.getWorldPosition(_tmpChildPos).applyMatrix4(_tmpRootInv);
+  _tmpCurDir.subVectors(_tmpChildPos, _tmpBonePos);
+  _tmpWantDir.subVectors(targetInRoot, _tmpBonePos);
+  if (_tmpCurDir.lengthSq() < 1e-6 || _tmpWantDir.lengthSq() < 1e-6) return;
+  _tmpCurDir.normalize();
+  _tmpWantDir.normalize();
+
+  // Express both directions inside bone.parent's local space
+  const rootQ = root.getWorldQuaternion(new THREE.Quaternion()).invert();
+  bone.parent.getWorldQuaternion(_tmpParentQ);
+  const parentInRootInv = rootQ.multiply(_tmpParentQ).invert();
+
+  _tmpCurDir.applyQuaternion(parentInRootInv).normalize();
+  _tmpWantDir.applyQuaternion(parentInRootInv).normalize();
+
+  _tmpDeltaQ.setFromUnitVectors(_tmpCurDir, _tmpWantDir);
+  bone.quaternion.premultiply(_tmpDeltaQ);
+  root.updateMatrixWorld(true);
+}
+
+function rotateBoneLocal(bone: THREE.Object3D | undefined, axis: THREE.Vector3, angle: number): void {
+  if (!bone) return;
+  _tmpDeltaQ.setFromAxisAngle(axis, angle);
+  bone.quaternion.multiply(_tmpDeltaQ);
+}
+
+function poseSunbatherOnLounger(
+  model: THREE.Object3D,
+  pose: 0 | 1 | 2,
+  bones: Map<string, THREE.Object3D>
+): { spine2?: THREE.Object3D; head?: THREE.Object3D; baseSpine2Q?: THREE.Quaternion; baseHeadQ?: THREE.Quaternion } {
+  const pelvis = bones.get('Bip01_Pelvis');
+  if (!pelvis) return {};
+
+  // Place buttocks flush on lounger seat towel (top y = 0.508)
+  pelvis.position.set(0, 0.595, -0.155);
+  // Rotate torso back ~56° around world +X so back lies along the 32° reclined backrest
+  const rootBack = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.99);
+  pelvis.quaternion.premultiply(rootBack);
+  model.updateMatrixWorld(true);
+
+  // Subtle natural spinal/neck curve resting head on bolster looking out over the pool
+  const zAxis = new THREE.Vector3(0, 0, 1);
+  rotateBoneLocal(bones.get('Bip01_Spine'), zAxis, 0.04);
+  rotateBoneLocal(bones.get('Bip01_Spine1'), zAxis, 0.05);
+  rotateBoneLocal(bones.get('Bip01_Spine2'), zAxis, 0.06);
+  rotateBoneLocal(bones.get('Bip01_Neck'), zAxis, 0.11);
+  rotateBoneLocal(bones.get('Bip01_Head'), zAxis, 0.18);
+  // Relaxed slight head turn per pose
+  const head = bones.get('Bip01_Head');
+  if (head) {
+    const yaw = pose === 0 ? 0.16 : pose === 1 ? -0.18 : 0.08;
+    head.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), yaw));
+  }
+  model.updateMatrixWorld(true);
+
+  // Lower slightly abducted shoulders naturally onto mattress
+  const lClav = bones.get('Bip01_L_Clavicle');
+  const rClav = bones.get('Bip01_R_Clavicle');
+  if (lClav) rotateBoneLocal(lClav, zAxis, -0.08);
+  if (rClav) rotateBoneLocal(rClav, zAxis, -0.08);
+  model.updateMatrixWorld(true);
+
+  const lThigh = bones.get('Bip01_L_Thigh');
+  const lCalf = bones.get('Bip01_L_Calf');
+  const lFoot = bones.get('Bip01_L_Foot');
+  const lToe = bones.get('Bip01_L_Toe0');
+  const rThigh = bones.get('Bip01_R_Thigh');
+  const rCalf = bones.get('Bip01_R_Calf');
+  const rFoot = bones.get('Bip01_R_Foot');
+  const rToe = bones.get('Bip01_R_Toe0');
+  const lUA = bones.get('Bip01_L_UpperArm');
+  const lFA = bones.get('Bip01_L_Forearm');
+  const lHand = bones.get('Bip01_L_Hand');
+  const rUA = bones.get('Bip01_R_UpperArm');
+  const rFA = bones.get('Bip01_R_Forearm');
+  const rHand = bones.get('Bip01_R_Hand');
+
+  if (pose === 0) {
+    // Left leg straight on towel, relaxed outward foot
+    aimBoneInRootSpace(model, lThigh, lCalf, new THREE.Vector3(0.10, 0.585, 0.27));
+    aimBoneInRootSpace(model, lCalf, lFoot, new THREE.Vector3(0.095, 0.548, 0.67));
+    aimBoneInRootSpace(model, lFoot, lToe, new THREE.Vector3(0.135, 0.59, 0.81));
+
+    // Right leg bent up sunbathing with foot planted flat on towel
+    aimBoneInRootSpace(model, rThigh, rCalf, new THREE.Vector3(-0.11, 0.81, 0.23));
+    aimBoneInRootSpace(model, rCalf, rFoot, new THREE.Vector3(-0.10, 0.538, 0.52));
+    aimBoneInRootSpace(model, rFoot, rToe, new THREE.Vector3(-0.12, 0.51, 0.66));
+
+    // Right arm relaxed behind head on bolster
+    aimBoneInRootSpace(model, rUA, rFA, new THREE.Vector3(-0.29, 0.89, -0.58));
+    aimBoneInRootSpace(model, rFA, rHand, new THREE.Vector3(-0.11, 0.94, -0.69));
+
+    // Left arm resting beside hip/thigh
+    aimBoneInRootSpace(model, lUA, lFA, new THREE.Vector3(0.245, 0.67, -0.27));
+    aimBoneInRootSpace(model, lFA, lHand, new THREE.Vector3(0.24, 0.548, 0.01));
+  } else if (pose === 1) {
+    // Left leg straight, slightly centered
+    aimBoneInRootSpace(model, lThigh, lCalf, new THREE.Vector3(0.06, 0.578, 0.27));
+    aimBoneInRootSpace(model, lCalf, lFoot, new THREE.Vector3(0.015, 0.548, 0.67));
+    aimBoneInRootSpace(model, lFoot, lToe, new THREE.Vector3(0.03, 0.61, 0.81));
+
+    // Right leg gracefully crossed clearly over left shin/ankle
+    aimBoneInRootSpace(model, rThigh, rCalf, new THREE.Vector3(-0.04, 0.64, 0.26));
+    aimBoneInRootSpace(model, rCalf, rFoot, new THREE.Vector3(0.065, 0.642, 0.63));
+    aimBoneInRootSpace(model, rFoot, rToe, new THREE.Vector3(0.095, 0.70, 0.76));
+
+    // Left arm resting lightly over waist/abdomen
+    aimBoneInRootSpace(model, lUA, lFA, new THREE.Vector3(0.255, 0.69, -0.31));
+    aimBoneInRootSpace(model, lFA, lHand, new THREE.Vector3(0.075, 0.72, -0.14));
+
+    // Right arm resting beside thigh
+    aimBoneInRootSpace(model, rUA, rFA, new THREE.Vector3(-0.245, 0.67, -0.27));
+    aimBoneInRootSpace(model, rFA, rHand, new THREE.Vector3(-0.24, 0.548, 0.01));
+  } else {
+    // Left leg gently bent outward sunbathing
+    aimBoneInRootSpace(model, lThigh, lCalf, new THREE.Vector3(0.15, 0.76, 0.24));
+    aimBoneInRootSpace(model, lCalf, lFoot, new THREE.Vector3(0.105, 0.565, 0.54));
+    aimBoneInRootSpace(model, lFoot, lToe, new THREE.Vector3(0.135, 0.515, 0.68));
+
+    // Right leg relaxed straight on towel
+    aimBoneInRootSpace(model, rThigh, rCalf, new THREE.Vector3(-0.10, 0.585, 0.27));
+    aimBoneInRootSpace(model, rCalf, rFoot, new THREE.Vector3(-0.10, 0.555, 0.67));
+    aimBoneInRootSpace(model, rFoot, rToe, new THREE.Vector3(-0.13, 0.60, 0.81));
+
+    // Both arms resting smoothly beside thighs
+    aimBoneInRootSpace(model, lUA, lFA, new THREE.Vector3(0.245, 0.67, -0.27));
+    aimBoneInRootSpace(model, lFA, lHand, new THREE.Vector3(0.24, 0.548, 0.01));
+    aimBoneInRootSpace(model, rUA, rFA, new THREE.Vector3(-0.245, 0.67, -0.27));
+    aimBoneInRootSpace(model, rFA, rHand, new THREE.Vector3(-0.24, 0.548, 0.01));
+  }
+
+  model.updateMatrixWorld(true);
+  const spine2 = bones.get('Bip01_Spine2');
+  return {
+    spine2,
+    head,
+    baseSpine2Q: spine2?.quaternion.clone(),
+    baseHeadQ: head?.quaternion.clone(),
+  };
+}
+
+// ============================================================================
+// RUNTIME HUMAN MANAGER (BLINKING, SMILES, DISTANCE-CULLED 60 FPS UPDATES)
+// ============================================================================
+
+interface MorphTargetRef {
+  mesh: THREE.Mesh;
+  index: number;
+}
+
+interface ManagedStanding {
+  kind: 'standing';
+  root: THREE.Group;
+  mixer: THREE.AnimationMixer;
+  actions: Map<string, THREE.AnimationAction>;
+  currentName: string;
+  targetName: string;
+  walkSpeed: number;
+  clipSpeeds: Map<string, number>;
+  morphs: Map<string, MorphTargetRef[]>;
+  smileAmount: number;
+  phase: number;
+  blinkTimer: number;
+  blinking: number;
+  accumDt: number;
+  headBone?: THREE.Object3D;
+  lookBias: number;
+}
+
+interface ManagedSunbather {
+  kind: 'sunbather';
+  root: THREE.Group;
+  spine2?: THREE.Object3D;
+  head?: THREE.Object3D;
+  baseSpine2Q?: THREE.Quaternion;
+  baseHeadQ?: THREE.Quaternion;
+  morphs: Map<string, MorphTargetRef[]>;
+  phase: number;
+  blinkTimer: number;
+  blinking: number;
+}
+
+type ManagedHuman = ManagedStanding | ManagedSunbather;
+const managedHumans: ManagedHuman[] = [];
+const _tmpWorldPos = new THREE.Vector3();
+const _tmpOscQ = new THREE.Quaternion();
+
+function collectMorphs(root: THREE.Object3D): Map<string, MorphTargetRef[]> {
+  const morphs = new Map<string, MorphTargetRef[]>();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && m.morphTargetDictionary && m.morphTargetInfluences) {
+      for (const [name, idx] of Object.entries(m.morphTargetDictionary)) {
+        let list = morphs.get(name);
+        if (!list) morphs.set(name, (list = []));
+        list.push({ mesh: m, index: idx });
+      }
+    }
+  });
+  return morphs;
+}
+
+function setMorph(morphs: Map<string, MorphTargetRef[]>, name: string, weight: number): void {
+  const list = morphs.get(name);
+  if (!list) return;
+  for (const ref of list) {
+    if (ref.mesh.morphTargetInfluences) {
+      ref.mesh.morphTargetInfluences[ref.index] = weight;
+    }
+  }
+}
+
+function updateBlinkAndSmile(
+  h: ManagedHuman,
+  dt: number,
+  smileWeight: number
+): void {
+  h.blinkTimer -= dt;
+  if (h.blinkTimer <= 0 && h.blinking <= 0) {
+    h.blinking = 0.16;
+    h.blinkTimer = 3.2 + ((h.phase * 1.7 + Math.random()) % 2.4);
+  }
+  let blinkW = 0;
+  if (h.blinking > 0) {
+    h.blinking -= dt;
+    const t = Math.max(0, Math.min(1, h.blinking / 0.16));
+    blinkW = Math.sin(t * Math.PI);
+  }
+  setMorph(h.morphs, 'AK_09_EyeBlinkLeft', blinkW);
+  setMorph(h.morphs, 'AK_10_EyeBlinkRight', blinkW);
+  if (smileWeight > 0) {
+    setMorph(h.morphs, 'AK_44_MouthSmileLeft', smileWeight);
+    setMorph(h.morphs, 'AK_45_MouthSmileRight', smileWeight);
+  }
+}
+
+export function updateAllRocketboxHumans(
+  dt: number,
+  elapsed: number,
+  playerPos: THREE.Vector3
+): void {
+  const safeDt = Math.min(dt, 0.1);
+  for (let i = 0; i < managedHumans.length; i++) {
+    const h = managedHumans[i];
+    h.root.getWorldPosition(_tmpWorldPos);
+    const dy = Math.abs(_tmpWorldPos.y - playerPos.y);
+    const dx = _tmpWorldPos.x - playerPos.x;
+    const dz = _tmpWorldPos.z - playerPos.z;
+    const distSq = dx * dx + dz * dz;
+
+    // Skip far-off characters and different floor elevations (e.g. rooftop vs street)
+    if (dy > 8.5 || distSq > 75 * 75) continue;
+
+    if (h.kind === 'standing') {
+      const farMid = distSq > 35 * 35;
+      let stepDt = safeDt;
+      if (farMid) {
+        h.accumDt += safeDt;
+        if (h.accumDt < 0.05) continue;
+        stepDt = h.accumDt;
+        h.accumDt = 0;
+      }
+      h.mixer.update(stepDt);
+      if (!farMid) {
+        const smile = h.targetName === 'wave' ? Math.max(h.smileAmount, 0.34) : h.smileAmount;
+        updateBlinkAndSmile(h, stepDt, smile);
+      }
+    } else {
+      // Gentle lifelike breathing & subtle head sway on reclined sunbathers
+      if (h.spine2 && h.baseSpine2Q) {
+        const breath = Math.sin(elapsed * 1.45 + h.phase) * 0.022;
+        _tmpOscQ.setFromAxisAngle(new THREE.Vector3(0, 0, 1), breath);
+        h.spine2.quaternion.copy(h.baseSpine2Q).multiply(_tmpOscQ);
+      }
+      if (h.head && h.baseHeadQ) {
+        const yaw = Math.sin(elapsed * 0.55 + h.phase) * 0.075;
+        const pitch = Math.sin(elapsed * 0.85 + h.phase) * 0.022;
+        _tmpOscQ.setFromAxisAngle(new THREE.Vector3(1, 0, 0), yaw);
+        h.head.quaternion.copy(h.baseHeadQ).multiply(_tmpOscQ);
+        _tmpOscQ.setFromAxisAngle(new THREE.Vector3(0, 0, 1), pitch);
+        h.head.quaternion.multiply(_tmpOscQ);
+      }
+      updateBlinkAndSmile(h, safeDt, 0.16);
+    }
+  }
+}
+
+// ============================================================================
+// PUBLIC FACTORY FUNCTIONS
+// ============================================================================
+
+export function createRocketboxStanding(opts: RocketboxStandingOpts): RocketboxStandingController {
+  const root = new THREE.Group();
+  let loaded = false;
+  let desiredAction = opts.idleClip ?? 'idle';
+  let desiredSpeed = 1.35;
+  let desiredLookBias = 0;
+  let record: ManagedStanding | null = null;
+  const phase = opts.phase ?? Math.random() * 10;
+
+  const setAction = (name: string) => {
+    desiredAction = name;
+    if (!record || record.targetName === name) return;
+    const nextAction = record.actions.get(name) ?? record.actions.get('idle');
+    if (!nextAction) return;
+    const prevAction = record.actions.get(record.currentName);
+    if (prevAction === nextAction) {
+      record.targetName = name;
+      return;
+    }
+    record.targetName = name;
+    record.currentName = name;
+    nextAction.enabled = true;
+    nextAction.reset();
+    if (name === 'walk' || name === 'stroll') {
+      const nat = record.clipSpeeds.get(name) ?? (name === 'stroll' ? FALLBACK_STROLL_SPEED : FALLBACK_WALK_SPEED);
+      nextAction.timeScale = THREE.MathUtils.clamp(record.walkSpeed / nat, 0.65, 1.55);
+    } else {
+      nextAction.timeScale = 1;
+    }
+    if (prevAction) {
+      nextAction.crossFadeFrom(prevAction, 0.3, false);
+    }
+    nextAction.play();
+  };
+
+  const setWalkSpeed = (mps: number) => {
+    desiredSpeed = mps;
+    if (!record) return;
+    record.walkSpeed = mps;
+    if (record.currentName === 'walk' || record.currentName === 'stroll') {
+      const act = record.actions.get(record.currentName);
+      if (act) {
+        const nat =
+          record.clipSpeeds.get(record.currentName) ??
+          (record.currentName === 'stroll' ? FALLBACK_STROLL_SPEED : FALLBACK_WALK_SPEED);
+        act.timeScale = THREE.MathUtils.clamp(mps / nat, 0.65, 1.55);
+      }
+    }
+  };
+
+  const setLookBias = (yaw: number) => {
+    desiredLookBias = yaw;
+    if (record) record.lookBias = yaw;
+  };
+
+  if (isBrowserEnv()) {
+    const task = (async () => {
+      const tpl = await loadAvatarTemplate(opts.avatarId, opts.priority ?? 2);
+      if (!tpl) return;
+      const clipSet = await loadClipSet(tpl.skeleton);
+
+      const clone = SkeletonUtils.clone(tpl.scene);
+      if (opts.heightScale && opts.heightScale !== 1) {
+        clone.scale.setScalar(opts.heightScale);
+      }
+      root.add(clone);
+
+      // Attach optional sunglasses onto head bone
+      let headBone: THREE.Object3D | undefined;
+      clone.traverse((o) => {
+        if (boneKey(o.name) === 'Bip01_Head') headBone = o;
+      });
+      if (opts.sunglasses && opts.sunglasses !== 'none' && headBone && opts.accessories) {
+        const anchor = attachHeadAnchor(headBone, opts.gender === 'female');
+        opts.accessories.addSunglasses(anchor, opts.sunglasses, opts.gender === 'female');
+      }
+
+      const mixer = new THREE.AnimationMixer(clone);
+      const actions = new Map<string, THREE.AnimationAction>();
+      const clipSpeeds = new Map<string, number>();
+
+      if (clipSet) {
+        const hipScale = clipSet.hipHeight > 0 ? tpl.hipHeight / clipSet.hipHeight : 1;
+        const wanted = ['idle', 'idle_breathe', 'idle_look_around', 'walk', 'stroll', 'wave', 'talk', 'phone_text'];
+        for (const clipName of wanted) {
+          const entry = clipSet.clips.get(clipName);
+          if (!entry) continue;
+          const isLoco = clipName === 'walk' || clipName === 'stroll';
+          const bound = bindClipToAvatar(
+            entry.clip,
+            tpl.bonesByKey,
+            Math.abs(hipScale - 1) < 0.005 ? 1 : hipScale,
+            isLoco
+          );
+          const act = mixer.clipAction(bound);
+          act.setLoop(THREE.LoopRepeat, Infinity);
+          actions.set(clipName, act);
+          if (entry.meta.speed) {
+            clipSpeeds.set(clipName, entry.meta.speed * hipScale);
+          }
+        }
+      }
+
+      const morphs = collectMorphs(clone);
+      record = {
+        kind: 'standing',
+        root,
+        mixer,
+        actions,
+        currentName: '',
+        targetName: '',
+        walkSpeed: desiredSpeed,
+        clipSpeeds,
+        morphs,
+        smileAmount: opts.smileAmount ?? 0.12,
+        phase,
+        blinkTimer: 1.5 + (phase % 3.5),
+        blinking: 0,
+        accumDt: 0,
+        headBone,
+        lookBias: desiredLookBias,
+      };
+      managedHumans.push(record);
+      loaded = true;
+
+      const startClip = desiredAction;
+      desiredAction = '';
+      setAction(startClip);
+      // Offset phase so crowds and shopkeepers never breathe/stride in lockstep
+      const activeAct = actions.get(record.currentName);
+      if (activeAct) {
+        mixer.setTime(phase % Math.max(0.5, activeAct.getClip().duration));
+      }
+      if (record.smileAmount > 0) {
+        setMorph(morphs, 'AK_44_MouthSmileLeft', record.smileAmount);
+        setMorph(morphs, 'AK_45_MouthSmileRight', record.smileAmount);
+      }
+    })();
+    pendingPromises.add(task);
+    task.finally(() => pendingPromises.delete(task));
+  }
+
+  return {
+    root,
+    setAction,
+    setWalkSpeed,
+    setLookBias,
+    isLoaded: () => loaded,
+  };
+}
+
+export function createRocketboxSunbather(opts: RocketboxSunbatherOpts): RocketboxSunbatherController {
+  const root = new THREE.Group();
+  const headAnchor = new THREE.Group();
+  let loaded = false;
+  const phase = opts.phase ?? 0;
+
+  if (isBrowserEnv()) {
+    const task = (async () => {
+      const tpl = await loadAvatarTemplate('Sports_Female_01', 1);
+      if (!tpl) return;
+
+      const clone = SkeletonUtils.clone(tpl.scene);
+      applySunbatherVariantMaps(clone, opts.pose);
+
+      const bones = new Map<string, THREE.Object3D>();
+      clone.traverse((o) => {
+        if ((o as THREE.Bone).isBone || boneKey(o.name).startsWith('Bip01')) {
+          const key = boneKey(o.name);
+          if (!bones.has(key)) bones.set(key, o);
+        }
+      });
+
+      root.add(clone);
+      const posed = poseSunbatherOnLounger(clone, opts.pose, bones);
+
+      if (posed.head) {
+        const mounted = attachHeadAnchor(posed.head, true);
+        mounted.add(headAnchor);
+        if (opts.sunglasses && opts.sunglasses !== 'none') {
+          opts.accessories.addSunglasses(headAnchor, opts.sunglasses, true);
+        }
+        if (opts.hasHat) {
+          opts.accessories.addSunHat(headAnchor, opts.bikiniHex);
+        }
+      }
+
+      const morphs = collectMorphs(clone);
+      // Warm serene poolside smile
+      setMorph(morphs, 'AK_44_MouthSmileLeft', 0.16);
+      setMorph(morphs, 'AK_45_MouthSmileRight', 0.16);
+
+      managedHumans.push({
+        kind: 'sunbather',
+        root,
+        spine2: posed.spine2,
+        head: posed.head,
+        baseSpine2Q: posed.baseSpine2Q,
+        baseHeadQ: posed.baseHeadQ,
+        morphs,
+        phase,
+        blinkTimer: 1.8 + (phase % 3.2),
+        blinking: 0,
+      });
+      loaded = true;
+    })();
+    pendingPromises.add(task);
+    task.finally(() => pendingPromises.delete(task));
+  }
+
+  return {
+    root,
+    headAnchor,
+    isLoaded: () => loaded,
+  };
+}

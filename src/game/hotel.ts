@@ -86,6 +86,7 @@ export class HotelBuilder {
   // Animated lobby concierge & rooftop pool
   private conciergeHead!: THREE.Object3D;
   private conciergeArmR!: THREE.Object3D;
+  private conciergeSetAction?: (action: string) => void;
   private rooftop!: RooftopResult;
   private marqueeGlowMats: THREE.MeshStandardMaterial[] = [];
   private updateSuiteFurniture!: (dt: number, elapsed: number, playerPos: THREE.Vector3) => void;
@@ -485,10 +486,14 @@ export class HotelBuilder {
       hasStubble: false,
       heightScale: 1.04,
       highDetail: true,
+      avatarId: 'Business_Male_01',
+      idleClip: 'idle',
+      priority: 1,
     });
     concierge.group.position.set(0, 0, -12.35);
     this.conciergeHead = concierge.head;
     this.conciergeArmR = concierge.rightArm;
+    this.conciergeSetAction = concierge.setAction;
     this.group.add(concierge.group);
 
     const tips = [
@@ -1411,6 +1416,7 @@ export class HotelBuilder {
     this.conciergeHead.rotation.y = Math.sin(elapsed * 0.9) * 0.2;
     const distConcierge = Math.hypot(playerPos.x, playerPos.z + 10.5);
     const waving = playerPos.y < 2.5 && distConcierge < 7.5;
+    this.conciergeSetAction?.(waving ? 'wave' : 'idle');
     const targetWaveZ = waving ? 2.45 + Math.sin(elapsed * 7.5) * 0.22 : 0;
     this.conciergeArmR.rotation.z = THREE.MathUtils.lerp(
       this.conciergeArmR.rotation.z,

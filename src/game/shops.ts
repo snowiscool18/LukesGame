@@ -67,6 +67,7 @@ interface AnimatedNpc {
   posX: number;
   posZ: number;
   phase: number;
+  setAction?: (action: string) => void;
 }
 
 export interface ShopsCallbacks {
@@ -479,8 +480,21 @@ export class ShopsBuilder {
     const femaleHairStyles: ('long-wavy' | 'bob' | 'ponytail')[] = ['bob', 'ponytail', 'long-wavy'];
     const maleHairStyles: ('short-part' | 'cropped')[] = ['short-part', 'cropped'];
 
+    const SHOPKEEPER_AVATARS = [
+      'Male_Adult_08',       // Aurelia Mart
+      'Business_Female_01',  // Galleria Boutique
+      'Chef_Female_01',      // Aurelia Bakery
+      'Female_Adult_01',     // Luna Coffee
+      'Male_Adult_02',       // Metro Books
+      'Business_Male_04',    // Starlight Cinema
+      'Female_Party_01',     // Apex Arcade
+      'Chef_Female_01',      // Midnight Ramen
+    ];
+    const shopkeeperId = SHOPKEEPER_AVATARS[idx % SHOPKEEPER_AVATARS.length];
+    const isFemaleKeeper = shopkeeperId.includes('Female');
+
     const person = createRealisticStandingPerson({
-      gender: isFemale ? 'female' : 'male',
+      gender: isFemaleKeeper ? 'female' : 'male',
       skinHex,
       hairHex,
       hairStyle: isFemale
@@ -490,8 +504,11 @@ export class ShopsBuilder {
       bottomHex: '#252b36',
       apronHex,
       accentHex: shirtHex,
-      hasStubble: !isFemale && idx % 4 === 0,
+      hasStubble: !isFemaleKeeper && idx % 4 === 0,
       highDetail: true,
+      avatarId: shopkeeperId,
+      idleClip: 'idle',
+      priority: 2,
     });
     person.group.position.set(x, 0.04, z);
     person.group.rotation.y = rotY;
@@ -502,8 +519,11 @@ export class ShopsBuilder {
       posX: x,
       posZ: z,
       phase: idx * 1.4,
+      setAction: person.setAction,
     });
   }
+
+  private patronCount = 0;
 
   private addPatron(
     x: number,
@@ -516,8 +536,11 @@ export class ShopsBuilder {
     skinHex: string,
     hasSkirt = false
   ): void {
+    const PATRON_AVATARS = ['Female_Adult_05', 'Male_Adult_01', 'Male_Adult_12'];
+    const pIdx = this.patronCount++;
+    const patronId = PATRON_AVATARS[pIdx % PATRON_AVATARS.length];
     const person = createRealisticStandingPerson({
-      gender,
+      gender: patronId.includes('Female') ? 'female' : gender,
       skinHex,
       hairHex,
       hairStyle: gender === 'female' ? 'long-wavy' : 'short-part',
@@ -525,6 +548,9 @@ export class ShopsBuilder {
       bottomHex,
       hasSkirt,
       highDetail: false,
+      avatarId: patronId,
+      idleClip: pIdx === 1 ? 'phone_text' : 'idle_look_around',
+      priority: 2,
     });
     person.group.position.set(x, 0.04, z);
     person.group.rotation.y = rotY;
@@ -2136,8 +2162,9 @@ export class ShopsBuilder {
       const n = this.npcs[i];
       n.head.rotation.y = Math.sin(elapsed * 0.9 + n.phase) * 0.22;
       const dist = Math.hypot(playerPos.x - n.posX, playerPos.z - n.posZ);
-      const targetArmZ =
-        !isDriving && dist < 5.5 && playerPos.y < 3 ? 2.4 + Math.sin(elapsed * 7.2 + n.phase) * 0.22 : 0;
+      const waving = !isDriving && dist < 5.5 && playerPos.y < 3;
+      n.setAction?.(waving ? 'wave' : 'idle');
+      const targetArmZ = waving ? 2.4 + Math.sin(elapsed * 7.2 + n.phase) * 0.22 : 0;
       n.armR.rotation.z = THREE.MathUtils.lerp(n.armR.rotation.z, targetArmZ, Math.min(1, dt * 8));
     }
 

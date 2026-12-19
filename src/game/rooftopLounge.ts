@@ -637,6 +637,9 @@ export function buildLuxuryRooftopLounge(
     sleeveStyle: 'rolled',
     shoeStyle: 'dress',
     highDetail: true,
+    avatarId: 'Business_Male_06',
+    idleClip: 'idle_breathe',
+    priority: 1,
   });
   bartender.group.position.set(barX - 0.65, y0, 4.0);
   bartender.group.rotation.y = Math.PI / 2;
@@ -749,6 +752,7 @@ export function buildLuxuryRooftopLounge(
       bartender.head.rotation.y = Math.sin(elapsed * 0.85) * 0.22;
       const distBar = Math.hypot(playerPos.x - (barX + 1.2), playerPos.z - 4.0);
       const barWave = Math.abs(playerPos.y - y0) < 2.2 && distBar < 5.5;
+      bartender.setAction?.(barWave ? 'wave' : 'idle_breathe');
       const targetBarZ = barWave ? 2.4 + Math.sin(elapsed * 7.2) * 0.22 : 0;
       bartender.rightArm.rotation.z = THREE.MathUtils.lerp(
         bartender.rightArm.rotation.z,
