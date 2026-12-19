@@ -2,6 +2,12 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.18 — 2026-12-19
+- **Fix Elevator Doorway Z-Fighting, Lobby Ceiling Patchwork & Upgrade Cab Interior** ([src/game/hotel.ts](src/game/hotel.ts)):
+  - **Eliminated Doorway Z-Fighting & Overshoot**: Separated the elevator into 4 strictly disjoint X-tracks (`cabReturn [-12.34, -12.26]`, `cabDoors [-12.24, -12.18]`, `shaftDoors [-12.14, -12.08]`, East shaft framing walls `[-12.04, -11.90/-11.92]`) and replaced the linear door slide with a telescoping pocket-safe animation (`applyPocketSlide`) so doors stay cleanly inside `Z ∈ [-3.46, -0.14]` without clipping walls or shaft framing on Floors 1–3.
+  - **Seamless Lobby & Floor 2 Ceilings**: Widened `addBox` to accept per-face material arrays and wrapped Floor 2/3 textured slabs so undersides and edges render clean cream plaster (`ceilingMat`) instead of upside-down carpet, oak planks, and bathroom tile visible from inside the elevator.
+  - **Upgraded Walnut & Brass Elevator Cab**: Added strictly non-overlapping cab walls with walnut woodgrain textures, front East return panels shielding the door pockets, brushed-brass jamb reveals & sill/kickplates, dark-bronze landing threshold plates, a bright brass-framed rear wall mirror, continuous handrails with mounting brackets, an illuminated Car Operating Panel (COP) with glowing floor buttons, a brass-trimmed recessed ceiling light panel, and a warm interior `PointLight`. Verified `0` static coplanar conflicts across all 95 boxes in `hotel.ts`.
+
 ## v0.0.17 — 2026-12-19
 - **Rebuild Hotel Entrance Marquee Canopy & Fix Clipped/Stretched Signs** ([src/game/hotel.ts](src/game/hotel.ts), [src/game/textures.ts](src/game/textures.ts)):
   - **Eliminated Brass Cornice Clipping**: Increased the entrance marquee `darkBronze` fascia height (`Y = 4.12..5.26`), placed stepped brushed-brass crown molding strictly above (`Y = 5.26..5.45`) and non-overlapping soffit perimeter molding strictly below (`Y = 4.04..4.12`), and framed all front and side signs cleanly inside brass backing bezels.

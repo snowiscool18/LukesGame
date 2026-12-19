@@ -11,6 +11,7 @@ import {
   createPaintingTexture,
   createSignTexture,
   createStoneFacadeTexture,
+  createWalnutTexture,
 } from './textures';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { buildRoundedSuite204Furniture } from './suiteFurniture';
@@ -108,7 +109,7 @@ export class HotelBuilder {
     maxY: number,
     minZ: number,
     maxZ: number,
-    mat: THREE.Material,
+    mat: THREE.Material | THREE.Material[],
     collide = true,
     surface: SurfaceType = 'marble',
     castShadow = false,
@@ -204,20 +205,30 @@ export class HotelBuilder {
       clearcoatRoughness: 0.15,
     });
 
+    // Per-face material so Floor 1/2 ceilings show seamless cream plaster instead of upside-down carpet/wood/tile
+    const slabMat = (topMat: THREE.Material): THREE.Material[] => [
+      ceilingMat,
+      ceilingMat,
+      topMat,
+      ceilingMat,
+      ceilingMat,
+      ceilingMat,
+    ];
+
     // Ceiling underside of Floor 1 (y = 4.65..4.95) matching slabs
     // North wing slab (excluding stairwell [10.35..15.66, -14.0..-4.0])
     this.addBox(-15.66, 10.35, 4.65, 5.0, -15.66, -4.0, ceilingMat, true, 'carpet');
     this.addBox(10.6, 15.66, 4.65, 5.0, -15.66, -14.0, ceilingMat, true, 'carpet');
     // Corridor slab (excluding elevator shaft [-15.65..-12.0, -3.75..0.15])
-    this.addBox(-12.0, 15.66, 4.65, 5.0, -4.0, 0.5, hallCarpetMat, true, 'carpet');
+    this.addBox(-12.0, 15.66, 4.65, 5.0, -4.0, 0.5, slabMat(hallCarpetMat), true, 'carpet');
     this.addBox(-15.66, -12.0, 4.65, 5.0, -4.0, -3.75, ceilingMat, true, 'carpet');
     this.addBox(-15.66, -12.0, 4.65, 5.0, 0.15, 0.5, ceilingMat, true, 'carpet');
     // South wing slabs: Suite 202, Suite 204 (oak + bathroom tile), Suite 206
-    this.addBox(-15.66, -6.5, 4.65, 5.0, 0.5, 9.66, hallCarpetMat, true, 'carpet');
-    this.addBox(-3.5, 6.5, 4.65, 5.0, 0.5, 9.66, oakMat, true, 'wood');
-    this.addBox(-6.5, -3.5, 4.65, 5.0, 5.4, 9.66, oakMat, true, 'wood');
-    this.addBox(-6.5, -3.5, 4.65, 5.0, 0.5, 5.4, bathTileMat, true, 'marble');
-    this.addBox(6.5, 15.66, 4.65, 5.0, 0.5, 9.66, hallCarpetMat, true, 'carpet');
+    this.addBox(-15.66, -6.5, 4.65, 5.0, 0.5, 9.66, slabMat(hallCarpetMat), true, 'carpet');
+    this.addBox(-3.5, 6.5, 4.65, 5.0, 0.5, 9.66, slabMat(oakMat), true, 'wood');
+    this.addBox(-6.5, -3.5, 4.65, 5.0, 5.4, 9.66, slabMat(oakMat), true, 'wood');
+    this.addBox(-6.5, -3.5, 4.65, 5.0, 0.5, 5.4, slabMat(bathTileMat), true, 'marble');
+    this.addBox(6.5, 15.66, 4.65, 5.0, 0.5, 9.66, slabMat(hallCarpetMat), true, 'carpet');
 
     // === FLOOR 3 ROOFTOP SLAB (y = 9.65..10.0) ===
     const roofDeckMat = new THREE.MeshStandardMaterial({
@@ -225,11 +236,11 @@ export class HotelBuilder {
       roughness: 0.72,
     });
     // Exclude elevator shaft [-15.65..-12.0, -3.75..0.15] and stairwell [10.35..15.65, -14.0..-4.0]
-    this.addBox(-15.65, 10.35, 9.65, 10.0, -15.65, -4.0, roofDeckMat, true, 'marble');
-    this.addBox(10.6, 15.65, 9.65, 10.0, -15.65, -14.0, roofDeckMat, true, 'marble');
-    this.addBox(-12.0, 15.65, 9.65, 10.0, -4.0, 9.65, roofDeckMat, true, 'marble');
-    this.addBox(-15.65, -12.0, 9.65, 10.0, -4.0, -3.75, roofDeckMat, true, 'marble');
-    this.addBox(-15.65, -12.0, 9.65, 10.0, 0.15, 9.65, roofDeckMat, true, 'marble');
+    this.addBox(-15.65, 10.35, 9.65, 10.0, -15.65, -4.0, slabMat(roofDeckMat), true, 'marble');
+    this.addBox(10.6, 15.65, 9.65, 10.0, -15.65, -14.0, slabMat(roofDeckMat), true, 'marble');
+    this.addBox(-12.0, 15.65, 9.65, 10.0, -4.0, 9.65, slabMat(roofDeckMat), true, 'marble');
+    this.addBox(-15.65, -12.0, 9.65, 10.0, -4.0, -3.75, slabMat(roofDeckMat), true, 'marble');
+    this.addBox(-15.65, -12.0, 9.65, 10.0, 0.15, 9.65, slabMat(roofDeckMat), true, 'marble');
 
     // === OUTER EXTERIOR WALLS (Floors 1 & 2, y = 0..10) ===
     // North outer wall (butts cleanly between West & East outer walls)
@@ -656,10 +667,10 @@ export class HotelBuilder {
 
     // North Corridor Wall (Z = -4.0) from X = -11.92 to X = +10.35 (leaving stairwell open at +10.5..+15.6!)
     this.addBox(-11.92, 10.35, y0, yTop, -4.2, -3.95, hallWall, true);
-    // West Corridor Wall framing elevator shaft (X = -12.0, leaving opening Z ∈ [-2.7, -0.9])
-    this.addBox(-12.18, -11.92, y0, yTop, -4.0, -2.7, hallWall, true);
-    this.addBox(-12.18, -11.92, y0, yTop, -0.9, 0.5, hallWall, true);
-    this.addBox(-12.18, -11.92, y0 + 2.75, yTop, -2.7, -0.9, hallWall, true);
+    // West Corridor Wall framing elevator shaft (X ∈ [-12.04, -11.92], leaving opening Z ∈ [-2.7, -0.9] and 4cm clear of shaft doors)
+    this.addBox(-12.04, -11.92, y0, yTop, -4.0, -2.7, hallWall, true);
+    this.addBox(-12.04, -11.92, y0, yTop, -0.9, 0.5, hallWall, true);
+    this.addBox(-12.04, -11.92, y0 + 2.75, yTop, -2.7, -0.9, hallWall, true);
 
     // === INTERACTIVE HINGED SUITE 204 DOOR (Beveled moldings + lever handle) ===
     this.suiteDoorPivot.position.set(2.72, y0, 0.52);
@@ -918,7 +929,20 @@ export class HotelBuilder {
 
   private buildElevator(): void {
     const brass = new THREE.MeshStandardMaterial({ color: '#c99f4f', roughness: 0.25, metalness: 0.82 });
-    const cabWood = new THREE.MeshStandardMaterial({ color: '#462c1c', roughness: 0.5 });
+    const darkBronzeCab = new THREE.MeshStandardMaterial({ color: '#2c2622', roughness: 0.3, metalness: 0.82 });
+    const cabWood = new THREE.MeshStandardMaterial({
+      map: createWalnutTexture(2, 2),
+      bumpMap: createNoiseBumpTexture(0.2, 6, 6),
+      bumpScale: 0.012,
+      roughness: 0.44,
+    });
+    const cabMirrorMat = new THREE.MeshStandardMaterial({
+      color: '#d2e4ee',
+      roughness: 0.08,
+      metalness: 0.72,
+      emissive: new THREE.Color('#7a90a0'),
+      emissiveIntensity: 0.34,
+    });
     const cabFloorMat = new THREE.MeshStandardMaterial({
       map: createMarbleTileTexture(2, 2),
       roughness: 0.22,
@@ -929,32 +953,54 @@ export class HotelBuilder {
     this.addBox(-15.65, -15.35, 0, 13.25, -3.75, 0.15, shaftWallMat, true);
     this.addBox(-15.35, -11.9, 0, 13.25, -3.75, -3.5, shaftWallMat, true);
     this.addBox(-15.35, -11.9, 0, 13.25, -0.1, 0.15, shaftWallMat, true);
-    // Rooftop elevator penthouse enclosure top & east framing
+    // Rooftop elevator penthouse enclosure top & east framing (X ∈ [-12.04, -11.9], 4cm clear of shaft doors)
     this.addBox(-15.68, -11.85, 13.25, 13.55, -3.78, 0.18, shaftWallMat, true);
-    this.addBox(-12.15, -11.9, 10.0, 13.25, -3.5, -2.7, shaftWallMat, true);
-    this.addBox(-12.15, -11.9, 10.0, 13.25, -0.9, -0.1, shaftWallMat, true);
-    this.addBox(-12.15, -11.9, 12.75, 13.25, -2.7, -0.9, shaftWallMat, true);
-    // Floor 1 east shaft framing
-    this.addBox(-12.15, -11.9, 0, 4.65, -3.5, -2.7, shaftWallMat, true);
-    this.addBox(-12.15, -11.9, 0, 4.65, -0.9, -0.1, shaftWallMat, true);
-    this.addBox(-12.15, -11.9, 2.75, 4.65, -2.7, -0.9, shaftWallMat, true);
+    this.addBox(-12.04, -11.9, 10.0, 13.25, -3.5, -2.7, shaftWallMat, true);
+    this.addBox(-12.04, -11.9, 10.0, 13.25, -0.9, -0.1, shaftWallMat, true);
+    this.addBox(-12.04, -11.9, 12.75, 13.25, -2.7, -0.9, shaftWallMat, true);
+    // Floor 1 east shaft framing (X ∈ [-12.04, -11.9], 4cm clear of shaft doors)
+    this.addBox(-12.04, -11.9, 0, 4.65, -3.5, -2.7, shaftWallMat, true);
+    this.addBox(-12.04, -11.9, 0, 4.65, -0.9, -0.1, shaftWallMat, true);
+    this.addBox(-12.04, -11.9, 2.75, 4.65, -2.7, -0.9, shaftWallMat, true);
 
-    // Shaft doors + call buttons on Floors 1, 2, 3
+    // Shaft doors (track X ∈ [-12.14, -12.08]) + landing thresholds + jamb reveals + call buttons
     for (let floor = 1; floor <= 3; floor++) {
       const fy = (floor - 1) * FLOOR_HEIGHT;
-      const doorGeo = new THREE.BoxGeometry(0.08, 2.7, 0.9);
+      const doorGeo = new THREE.BoxGeometry(0.06, 2.7, 0.9);
       const left = new THREE.Mesh(doorGeo, brass);
-      left.position.set(-11.98, fy + 1.35, -2.25);
+      left.position.set(-12.11, fy + 1.35, -2.25);
       this.group.add(left);
 
       const right = new THREE.Mesh(doorGeo, brass);
-      right.position.set(-11.98, fy + 1.35, -1.35);
+      right.position.set(-12.11, fy + 1.35, -1.35);
       this.group.add(right);
+
+      // Dark-bronze grooved landing threshold plate (strictly above slab top to avoid coplanar overlap)
+      const threshold = new THREE.Mesh(
+        new THREE.BoxGeometry(0.26, 0.016, 1.8),
+        darkBronzeCab
+      );
+      threshold.position.set(-12.03, fy + 0.01, -1.8);
+      this.group.add(threshold);
+
+      // Thin brushed-brass doorway reveal trim lining the jambs & header on Floors 1..3
+      const jambGeo = new THREE.BoxGeometry(0.14, 2.702, 0.016);
+      for (const jz of [-2.692, -0.908]) {
+        const jamb = new THREE.Mesh(jambGeo, brass);
+        jamb.position.set(-11.97, fy + 1.369, jz);
+        this.group.add(jamb);
+      }
+      const headerReveal = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.016, 1.768),
+        brass
+      );
+      headerReveal.position.set(-11.97, fy + 2.712, -1.8);
+      this.group.add(headerReveal);
 
       const col: AABBCollider = {
         id: `shaft-door-${floor}`,
-        minX: -12.18,
-        maxX: -11.88,
+        minX: -12.22,
+        maxX: -11.9,
         minY: fy,
         maxY: fy + 2.8,
         minZ: -2.7,
@@ -994,60 +1040,181 @@ export class HotelBuilder {
       });
     }
 
-    // === MOVING ELEVATOR CAB ===
+    // === MOVING ELEVATOR CAB (Strictly non-overlapping shell + dedicated door pocket track) ===
     this.elevatorCabGroup.position.set(0, this.elevatorY, 0);
 
-    // Cab floor, ceiling, walls
-    const cabFloor = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.16, 3.35), cabFloorMat);
-    cabFloor.position.set(-13.72, -0.06, -1.8);
+    // Cab floor (X ∈ [-15.35, -12.16], Y ∈ [-0.14, 0.02], Z ∈ [-3.46, -0.14])
+    const cabFloor = new THREE.Mesh(new THREE.BoxGeometry(3.19, 0.16, 3.32), cabFloorMat);
+    cabFloor.position.set(-13.755, -0.06, -1.8);
     this.elevatorCabGroup.add(cabFloor);
 
-    const cabCeiling = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.16, 3.35), cabWood);
-    cabCeiling.position.set(-13.72, 3.1, -1.8);
+    // Cab ceiling (X ∈ [-15.35, -12.26], Y ∈ [3.02, 3.16], Z ∈ [-3.46, -0.14])
+    const cabCeiling = new THREE.Mesh(new THREE.BoxGeometry(3.09, 0.14, 3.32), cabWood);
+    cabCeiling.position.set(-13.805, 3.09, -1.8);
     this.elevatorCabGroup.add(cabCeiling);
 
+    // Recessed glowing ceiling light panel with brass perimeter molding + warm interior light
     const cabLightPanel = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.8, 1.8),
+      new THREE.PlaneGeometry(1.75, 1.75),
       new THREE.MeshBasicMaterial({ color: '#fff3d6' })
     );
-    cabLightPanel.position.set(-13.72, 3.0, -1.8);
+    cabLightPanel.position.set(-13.8, 3.012, -1.8);
     cabLightPanel.rotation.x = Math.PI / 2;
     this.elevatorCabGroup.add(cabLightPanel);
 
-    const cabBack = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.1, 3.35), cabWood);
-    cabBack.position.set(-15.3, 1.55, -1.8);
+    const ceilTrimNSGeo = new THREE.BoxGeometry(1.83, 0.018, 0.04);
+    for (const tz of [-2.695, -0.905]) {
+      const m = new THREE.Mesh(ceilTrimNSGeo, brass);
+      m.position.set(-13.8, 3.005, tz);
+      this.elevatorCabGroup.add(m);
+    }
+    const ceilTrimEWGeo = new THREE.BoxGeometry(0.04, 0.018, 1.75);
+    for (const tx of [-14.695, -12.905]) {
+      const m = new THREE.Mesh(ceilTrimEWGeo, brass);
+      m.position.set(tx, 3.005, -1.8);
+      this.elevatorCabGroup.add(m);
+    }
+    const cabLight = new THREE.PointLight('#ffe8be', 6.5, 9, 1.6);
+    cabLight.position.set(-13.75, 2.75, -1.8);
+    this.elevatorCabGroup.add(cabLight);
+
+    // Cab back (West) wall (X ∈ [-15.35, -15.25], Y ∈ [0.02, 3.02])
+    const cabBack = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.0, 3.32), cabWood);
+    cabBack.position.set(-15.3, 1.52, -1.8);
     this.elevatorCabGroup.add(cabBack);
 
-    const cabSideN = new THREE.Mesh(new THREE.BoxGeometry(3.25, 3.1, 0.1), cabWood);
-    cabSideN.position.set(-13.72, 1.55, -3.45);
+    // Cab side walls (X ∈ [-15.25, -12.26], strictly between back and front door pocket)
+    const cabSideN = new THREE.Mesh(new THREE.BoxGeometry(2.99, 3.0, 0.08), cabWood);
+    cabSideN.position.set(-13.755, 1.52, -3.42);
     this.elevatorCabGroup.add(cabSideN);
 
-    const cabSideS = new THREE.Mesh(new THREE.BoxGeometry(3.25, 3.1, 0.1), cabWood);
-    cabSideS.position.set(-13.72, 1.55, -0.15);
+    const cabSideS = new THREE.Mesh(new THREE.BoxGeometry(2.99, 3.0, 0.08), cabWood);
+    cabSideS.position.set(-13.755, 1.52, -0.18);
     this.elevatorCabGroup.add(cabSideS);
 
-    // Brass handrail inside cab
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 2.8), brass);
-    rail.position.set(-15.15, 1.0, -1.8);
-    this.elevatorCabGroup.add(rail);
+    // Cab front (East) return panels & header transom (X ∈ [-12.34, -12.26]) shielding sliding door pockets
+    const cabFrontN = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.0, 0.68), cabWood);
+    cabFrontN.position.set(-12.3, 1.52, -3.04);
+    this.elevatorCabGroup.add(cabFrontN);
 
-    // Cab doors
+    const cabFrontS = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.0, 0.68), cabWood);
+    cabFrontS.position.set(-12.3, 1.52, -0.56);
+    this.elevatorCabGroup.add(cabFrontS);
+
+    const cabFrontHeader = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.3, 1.8), cabWood);
+    cabFrontHeader.position.set(-12.3, 2.87, -1.8);
+    this.elevatorCabGroup.add(cabFrontHeader);
+
+    // Brushed-brass inner doorway jamb trim & floor sill bar
+    for (const tz of [-2.73, -0.87]) {
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.016, 2.7, 0.06), brass);
+      trim.position.set(-12.348, 1.37, tz);
+      this.elevatorCabGroup.add(trim);
+    }
+    const lintelTrim = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.06, 1.92), brass);
+    lintelTrim.position.set(-12.348, 2.75, -1.8);
+    this.elevatorCabGroup.add(lintelTrim);
+
+    const sillBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.008, 1.8), brass);
+    sillBar.position.set(-12.24, 0.024, -1.8);
+    this.elevatorCabGroup.add(sillBar);
+
+    // Brass kickplates along bottom of interior cab walls (proud by 1cm)
+    const kickBack = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.16, 3.16), brass);
+    kickBack.position.set(-15.242, 0.1, -1.8);
+    this.elevatorCabGroup.add(kickBack);
+    for (const kz of [-3.372, -0.228]) {
+      const kickSide = new THREE.Mesh(new THREE.BoxGeometry(2.89, 0.16, 0.012), brass);
+      kickSide.position.set(-13.79, 0.1, kz);
+      this.elevatorCabGroup.add(kickSide);
+    }
+    for (const kz of [-3.04, -0.56]) {
+      const kickFront = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.16, 0.62), brass);
+      kickFront.position.set(-12.348, 0.1, kz);
+      this.elevatorCabGroup.add(kickFront);
+    }
+
+    // Bright brass-framed rear wall mirror on cabBack
+    const mirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.014, 1.4, 1.93), brass);
+    mirrorFrame.position.set(-15.241, 1.92, -1.8);
+    this.elevatorCabGroup.add(mirrorFrame);
+    const mirrorPane = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 1.32), cabMirrorMat);
+    mirrorPane.position.set(-15.232, 1.92, -1.8);
+    mirrorPane.rotation.y = Math.PI / 2;
+    this.elevatorCabGroup.add(mirrorPane);
+
+    // Continuous brushed-brass handrails along Back, North & South walls with wall brackets
+    const railBack = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 2.9), brass);
+    railBack.position.set(-15.16, 1.0, -1.8);
+    this.elevatorCabGroup.add(railBack);
+    for (const bz of [-3.0, -1.8, -0.6]) {
+      const bracket = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.09, 10), brass);
+      bracket.rotation.z = Math.PI / 2;
+      bracket.position.set(-15.205, 1.0, bz);
+      this.elevatorCabGroup.add(bracket);
+    }
+    for (const [rz, wallZ] of [
+      [-3.29, -3.335],
+      [-0.31, -0.265],
+    ]) {
+      const sideRail = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.045, 0.045), brass);
+      sideRail.position.set(-13.81, 1.0, rz);
+      this.elevatorCabGroup.add(sideRail);
+      for (const bx of [-14.8, -13.8, -12.8]) {
+        const bracket = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.09, 10), brass);
+        bracket.rotation.x = Math.PI / 2;
+        bracket.position.set(bx, 1.0, wallZ);
+        this.elevatorCabGroup.add(bracket);
+      }
+    }
+
+    // Illuminated brass Car Operating Panel (COP) on cabFrontS facing -X into the cab
+    const copBezel = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.74, 0.26), brass);
+    copBezel.position.set(-12.348, 1.3, -0.56);
+    this.elevatorCabGroup.add(copBezel);
+    const copPlate = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.7, 0.22), darkBronzeCab);
+    copPlate.position.set(-12.361, 1.3, -0.56);
+    this.elevatorCabGroup.add(copPlate);
+    const copLed = new THREE.Mesh(
+      new THREE.BoxGeometry(0.008, 0.06, 0.16),
+      new THREE.MeshBasicMaterial({ color: '#ffcf70' })
+    );
+    copLed.position.set(-12.368, 1.56, -0.56);
+    this.elevatorCabGroup.add(copLed);
+    const copRingGeo = new THREE.TorusGeometry(0.032, 0.006, 8, 16);
+    const copBtnGeo = new THREE.CircleGeometry(0.025, 16);
+    const copBtnGlowMat = new THREE.MeshBasicMaterial({ color: '#ffeab8' });
+    for (const by of [1.15, 1.28, 1.41]) {
+      const ring = new THREE.Mesh(copRingGeo, brass);
+      ring.position.set(-12.368, by, -0.56);
+      ring.rotation.y = -Math.PI / 2;
+      this.elevatorCabGroup.add(ring);
+      const disc = new THREE.Mesh(copBtnGeo, copBtnGlowMat);
+      disc.position.set(-12.371, by, -0.56);
+      disc.rotation.y = -Math.PI / 2;
+      this.elevatorCabGroup.add(disc);
+    }
+
+    // Cab doors in dedicated pocket track (X ∈ [-12.24, -12.18], 2cm behind return walls, 4cm behind shaft doors)
     const cabDoorGeo = new THREE.BoxGeometry(0.06, 2.7, 0.9);
     this.elevatorCabDoorL = new THREE.Mesh(cabDoorGeo, brass);
-    this.elevatorCabDoorL.position.set(-12.12, 1.35, -2.25);
+    this.elevatorCabDoorL.position.set(-12.21, 1.37, -2.25);
     this.elevatorCabGroup.add(this.elevatorCabDoorL);
 
     this.elevatorCabDoorR = new THREE.Mesh(cabDoorGeo, brass);
-    this.elevatorCabDoorR.position.set(-12.12, 1.35, -1.35);
+    this.elevatorCabDoorR.position.set(-12.21, 1.37, -1.35);
     this.elevatorCabGroup.add(this.elevatorCabDoorR);
 
-    // Interior floor buttons plaque
+    // Interior floor buttons plaque mounted cleanly on brass backing on cabSideS
+    const panelBack = new THREE.Mesh(new THREE.BoxGeometry(1.21, 0.37, 0.012), brass);
+    panelBack.position.set(-13.2, 1.56, -0.228);
+    this.elevatorCabGroup.add(panelBack);
     const panelTex = createSignTexture('1 LOBBY  •  2 SUITES  •  3 ROOF', '#151a26', '#ffe3a3', '#d8b062', 384, 96);
     const panel = new THREE.Mesh(
       new THREE.PlaneGeometry(1.15, 0.32),
       new THREE.MeshBasicMaterial({ map: panelTex })
     );
-    panel.position.set(-12.8, 1.45, -0.22);
+    panel.position.set(-13.2, 1.56, -0.24);
     panel.rotation.y = Math.PI;
     this.elevatorCabGroup.add(panel);
 
@@ -1056,12 +1223,12 @@ export class HotelBuilder {
     // Moving Floor Collider for the Elevator Cab
     this.elevatorCabFloorCol = {
       id: 'elevator-cab-floor',
-      minX: -15.4,
+      minX: -15.35,
       maxX: -12.0,
       minY: this.elevatorY - 0.3,
       maxY: this.elevatorY,
-      minZ: -3.5,
-      maxZ: -0.1,
+      minZ: -3.45,
+      maxZ: -0.15,
       active: true,
       surface: 'marble',
     };
@@ -1310,9 +1477,16 @@ export class HotelBuilder {
     this.elevatorCabFloorCol.minY = this.elevatorY - 0.3;
     this.elevatorCabFloorCol.maxY = this.elevatorY;
 
-    const cabSlide = this.elevatorDoorsOpen * 0.85;
-    this.elevatorCabDoorL.position.z = -2.25 - cabSlide;
-    this.elevatorCabDoorR.position.z = -1.35 + cabSlide;
+    // Telescoping pocket-safe door slide keeps leaves strictly inside Z ∈ [-3.46, -0.14]
+    const applyPocketSlide = (left: THREE.Mesh, right: THREE.Mesh, openAmt: number) => {
+      const leafScale = 1 - openAmt * (1 - 0.76 / 0.9);
+      const halfW = 0.45 * leafScale;
+      left.scale.z = leafScale;
+      right.scale.z = leafScale;
+      left.position.z = -1.8 - openAmt * 0.9 - halfW;
+      right.position.z = -1.8 + openAmt * 0.9 + halfW;
+    };
+    applyPocketSlide(this.elevatorCabDoorL, this.elevatorCabDoorR, this.elevatorDoorsOpen);
 
     // Update quick-ride interactable height
     const quickRide = this.interactables.find((i) => i.id === 'elevator-quick-ride');
@@ -1321,8 +1495,7 @@ export class HotelBuilder {
     for (const sd of this.elevatorShaftDoors) {
       const isAtThisFloor = !this.elevatorMoving && this.elevatorFloor === sd.floor;
       const openAmt = isAtThisFloor ? this.elevatorDoorsOpen : 0;
-      sd.left.position.z = -2.25 - openAmt * 0.85;
-      sd.right.position.z = -1.35 + openAmt * 0.85;
+      applyPocketSlide(sd.left, sd.right, openAmt);
       sd.collider.active = openAmt < 0.65;
     }
 
