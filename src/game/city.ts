@@ -381,7 +381,7 @@ export class CityBuilder {
       kind: 'taxi',
       color: '#f2be22',
       x: 8.8,
-      z: 15.6,
+      z: 15.35,
       heading: Math.PI / 2,
       state: 'parked',
     });
@@ -391,7 +391,7 @@ export class CityBuilder {
       kind: 'coupe',
       color: '#c92a38',
       x: -8.8,
-      z: 15.6,
+      z: 15.35,
       heading: -Math.PI / 2,
       state: 'parked',
     });
@@ -401,7 +401,7 @@ export class CityBuilder {
       kind: 'sedan',
       color: '#eceff4',
       x: 52.0,
-      z: 15.6,
+      z: 15.35,
       heading: Math.PI / 2,
       state: 'parked',
     });
@@ -411,7 +411,7 @@ export class CityBuilder {
       kind: 'coupe',
       color: '#1f7a56',
       x: -52.0,
-      z: 15.6,
+      z: 15.35,
       heading: -Math.PI / 2,
       state: 'parked',
     });
@@ -421,7 +421,7 @@ export class CityBuilder {
       kind: 'sedan',
       color: '#2b558c',
       x: 16.0,
-      z: 145.6,
+      z: 145.35,
       heading: -Math.PI / 2,
       state: 'parked',
     });
@@ -1277,7 +1277,15 @@ export class CityBuilder {
               ? 'Aurelia GT Coupe'
               : 'Aurelia City Sedan';
 
-        const pos = minPos + i * spacing + ((idx * 13) % 18);
+        let pos = minPos + i * spacing + ((idx * 13) % 18);
+        const crossCenters = axis === 'x' ? [-31, 31] : [21, 89, 151];
+        for (const ic of crossCenters) {
+          if (Math.abs(pos - ic) < 10.5) {
+            pos = ic - dir * 13.5;
+          }
+        }
+        if (pos < minPos) pos = minPos + 4;
+        if (pos > maxPos) pos = maxPos - 4;
         const x = axis === 'x' ? pos : laneCoord;
         const z = axis === 'x' ? laneCoord : pos;
         const heading =
@@ -1303,20 +1311,20 @@ export class CityBuilder {
       }
     };
 
-    // East-West traffic along Meridian Ave (Z=21), Midtown Ave (Z=89), Harbor Blvd (Z=151), North St (Z=-27)
-    spawnLane('x', 24.2, 1, -152, 152, 4, 1);
-    spawnLane('x', 17.8, -1, -152, 152, 4, 5);
-    spawnLane('x', 92.2, 1, -152, 152, 3, 9);
-    spawnLane('x', 85.8, -1, -152, 152, 3, 13);
-    spawnLane('x', 154.2, 1, -152, 152, 3, 17);
-    spawnLane('x', 147.8, -1, -152, 152, 3, 21);
-    spawnLane('x', -23.8, 1, -152, 152, 2, 25);
+    // East-West traffic shifted cleanly near centerlines for 3.05m curbside parking clearance
+    spawnLane('x', 23.6, 1, -152, 152, 4, 1);
+    spawnLane('x', 18.4, -1, -152, 152, 4, 5);
+    spawnLane('x', 91.6, 1, -152, 152, 3, 9);
+    spawnLane('x', 86.4, -1, -152, 152, 3, 13);
+    spawnLane('x', 153.6, 1, -152, 152, 3, 17);
+    spawnLane('x', 148.4, -1, -152, 152, 3, 21);
+    spawnLane('x', -24.4, 1, -152, 152, 2, 25);
 
     // North-South traffic along West 1st Ave (X=-31) and East 1st Ave (X=+31)
-    spawnLane('z', -34.2, 1, -98, 156, 4, 29);
-    spawnLane('z', -27.8, -1, -98, 156, 3, 33);
-    spawnLane('z', 27.8, 1, -98, 156, 4, 37);
-    spawnLane('z', 34.2, -1, -98, 156, 3, 41);
+    spawnLane('z', -33.6, 1, -98, 156, 4, 29);
+    spawnLane('z', -28.4, -1, -98, 156, 3, 33);
+    spawnLane('z', 28.4, 1, -98, 156, 4, 37);
+    spawnLane('z', 33.6, -1, -98, 156, 3, 41);
   }
 
   private buildPedestrians(): void {
@@ -1675,21 +1683,16 @@ export class CityBuilder {
       this.beacons[i].color.set(blinkOn ? '#ff3636' : '#4a1010');
     }
 
-    // 2. Traffic light phase cycling
-    const phase = Math.floor(elapsed / 8) % 2;
+    // 2. Traffic light phase cycling (20s cycle with 1.5s all-red clearance buffer)
+    const cycle = elapsed % 20;
+    const ewGreen = cycle < 8.5;
+    const nsGreen = cycle >= 10.0 && cycle < 18.5;
     for (let i = 0; i < this.trafficLights.length; i++) {
       const tl = this.trafficLights[i];
-      if (phase === 0) {
-        tl.ewGreen.color.set('#39f07a');
-        tl.ewRed.color.set('#4d1919');
-        tl.nsGreen.color.set('#1d4d2c');
-        tl.nsRed.color.set('#ff3838');
-      } else {
-        tl.ewGreen.color.set('#1d4d2c');
-        tl.ewRed.color.set('#ff3838');
-        tl.nsGreen.color.set('#39f07a');
-        tl.nsRed.color.set('#4d1919');
-      }
+      tl.ewGreen.color.set(ewGreen ? '#39f07a' : '#1d4d2c');
+      tl.ewRed.color.set(ewGreen ? '#4d1919' : '#ff3838');
+      tl.nsGreen.color.set(nsGreen ? '#39f07a' : '#1d4d2c');
+      tl.nsRed.color.set(nsGreen ? '#4d1919' : '#ff3838');
     }
 
     // 3. Fountain water droplets arc animation
@@ -1718,59 +1721,147 @@ export class CityBuilder {
       b.group.rotation.z = Math.sin(elapsed * 1.4 + b.phase) * 0.04;
     }
 
-    // 5. Moving City Traffic (yields to walking player + parked/driven cars ahead!)
+    // 5. Moving City Traffic (full non-overlapping spacing, red-light stopping, cross-traffic & player yield!)
+    const safeDt = Math.min(dt, 0.05);
     const playerOnStreet = !isDriving && playerPos.y < 1.2;
     for (let i = 0; i < this.vehicles.length; i++) {
       const v = this.vehicles[i];
       if (v.state !== 'traffic' || !v.axis || !v.dir || v.pos === undefined || v.minPos === undefined || v.maxPos === undefined) {
         continue;
       }
-      if (v.honkCooldown > 0) v.honkCooldown -= dt;
+      if (v.honkCooldown > 0) v.honkCooldown -= safeDt;
 
-      let blocked = false;
+      let targetSpeed = v.cruiseSpeed ?? 10.5;
+      let blockedHard = false;
+      let nearestClearGap = Infinity;
+      let obstacleHonk = false;
+
       const vx = v.group.position.x;
       const vz = v.group.position.z;
+      const myHalfAlong = v.length * 0.5;
+      const myHalfLat = v.width * 0.5;
 
+      // A) Yield cleanly to walking player on the street
       if (playerOnStreet) {
-        if (v.axis === 'x') {
-          const lateral = Math.abs(playerPos.z - vz);
-          const ahead = (playerPos.x - vx) * v.dir;
-          if (lateral < 2.6 && ahead > 1.2 && ahead < 10.5) blocked = true;
-        } else {
-          const lateral = Math.abs(playerPos.x - vx);
-          const ahead = (playerPos.z - vz) * v.dir;
-          if (lateral < 2.6 && ahead > 1.2 && ahead < 10.5) blocked = true;
-        }
-      }
-
-      if (!blocked) {
-        for (let j = 0; j < this.vehicles.length; j++) {
-          const other = this.vehicles[j];
-          if (other === v || other.state === 'traffic') continue;
-          if (v.axis === 'x') {
-            const lateral = Math.abs(other.group.position.z - vz);
-            const ahead = (other.group.position.x - vx) * v.dir;
-            if (lateral < 2.5 && ahead > 1.5 && ahead < 10.0) blocked = true;
+        const lateral = v.axis === 'x' ? Math.abs(playerPos.z - vz) : Math.abs(playerPos.x - vx);
+        const ahead = (v.axis === 'x' ? playerPos.x - vx : playerPos.z - vz) * v.dir;
+        const bumperGap = ahead - myHalfAlong;
+        if (lateral < myHalfLat + 1.25 && bumperGap > -0.5 && bumperGap < 10.5) {
+          nearestClearGap = Math.min(nearestClearGap, bumperGap);
+          if (bumperGap < 4.5) {
+            targetSpeed = 0;
+            blockedHard = true;
+            obstacleHonk = true;
           } else {
-            const lateral = Math.abs(other.group.position.x - vx);
-            const ahead = (other.group.position.z - vz) * v.dir;
-            if (lateral < 2.5 && ahead > 1.5 && ahead < 10.0) blocked = true;
+            targetSpeed = Math.min(targetSpeed, (bumperGap - 3.5) * 1.15);
           }
-          if (blocked) break;
         }
       }
 
-      if (blocked && v.honkCooldown <= 0 && v.curSpeed > 2.5) {
-        this.sound.playHonk();
-        v.honkCooldown = 4.5;
+      // B) Yield to ALL other vehicles (traffic, parked, AND player-driven!)
+      for (let j = 0; j < this.vehicles.length; j++) {
+        const other = this.vehicles[j];
+        if (other === v) continue;
+        const ox = other.group.position.x;
+        const oz = other.group.position.z;
+        const cosO = Math.abs(Math.cos(other.heading));
+        const sinO = Math.abs(Math.sin(other.heading));
+        const oHalfX = (other.length * sinO + other.width * cosO) * 0.5;
+        const oHalfZ = (other.length * cosO + other.width * sinO) * 0.5;
+        const otherHalfAlong = v.axis === 'x' ? oHalfX : oHalfZ;
+        const otherHalfLat = v.axis === 'x' ? oHalfZ : oHalfX;
+
+        const lateral = v.axis === 'x' ? Math.abs(oz - vz) : Math.abs(ox - vx);
+        const centerAhead = (v.axis === 'x' ? ox - vx : oz - vz) * v.dir;
+        if (centerAhead <= 0.1) continue;
+
+        const bumperGap = centerAhead - (myHalfAlong + otherHalfAlong);
+        if (lateral < myHalfLat + otherHalfLat + 0.25) {
+          nearestClearGap = Math.min(nearestClearGap, bumperGap);
+          const leadSpeed =
+            other.state === 'traffic' && other.axis === v.axis && other.dir === v.dir ? other.curSpeed : 0;
+          if (bumperGap <= 3.0) {
+            targetSpeed = 0;
+            blockedHard = true;
+            if (other.state !== 'traffic') obstacleHonk = true;
+          } else if (bumperGap < 14.5) {
+            targetSpeed = Math.min(targetSpeed, Math.max(0, leadSpeed + (bumperGap - 3.2) * 0.95));
+          }
+        } else if (other.state === 'traffic' && other.axis !== v.axis && lateral < myHalfLat + otherHalfLat + 1.15) {
+          // Cross-traffic intersection buffer
+          if (bumperGap < 7.5 && bumperGap > -1.0) {
+            targetSpeed = 0;
+            blockedHard = true;
+            nearestClearGap = Math.min(nearestClearGap, bumperGap);
+          }
+        }
       }
 
-      const targetSpeed = blocked ? 0 : (v.cruiseSpeed ?? 10.5);
-      v.curSpeed = THREE.MathUtils.lerp(v.curSpeed, targetSpeed, Math.min(1, dt * 6));
-      v.pos += v.dir * v.curSpeed * dt;
+      // C) Obey Red Traffic Lights at signalized intersections
+      const isRed = (v.axis === 'x' && !ewGreen) || (v.axis === 'z' && !nsGreen);
+      if (isRed) {
+        const interCenters = v.axis === 'x' ? [-31, 31] : [21, 89, 151];
+        for (let k = 0; k < interCenters.length; k++) {
+          const ic = interCenters[k];
+          const curAxisPos = v.axis === 'x' ? vx : vz;
+          const frontDist = (ic - v.dir * 10.4 - curAxisPos) * v.dir - myHalfAlong;
+          if (frontDist > -0.5 && frontDist < 12.0) {
+            if (frontDist <= 1.2) {
+              targetSpeed = 0;
+              blockedHard = true;
+            } else {
+              targetSpeed = Math.min(targetSpeed, frontDist * 1.1);
+            }
+          }
+        }
+      }
 
-      if (v.dir === 1 && v.pos > v.maxPos) v.pos = v.minPos;
-      if (v.dir === -1 && v.pos < v.minPos) v.pos = v.maxPos;
+      // D) Asymmetric braking/acceleration + HARD non-penetration clamp
+      if (targetSpeed < v.curSpeed) {
+        v.curSpeed = Math.max(targetSpeed, v.curSpeed - 19.0 * safeDt);
+      } else {
+        v.curSpeed = Math.min(targetSpeed, v.curSpeed + 6.0 * safeDt);
+      }
+
+      let step = v.curSpeed * safeDt;
+      if (nearestClearGap < Infinity) {
+        const maxStep = Math.max(0, nearestClearGap - 1.45);
+        if (step > maxStep) {
+          step = maxStep;
+          v.curSpeed = Math.min(v.curSpeed, maxStep / Math.max(safeDt, 0.001));
+        }
+      }
+
+      v.pos += v.dir * step;
+
+      // E) Safe wrap-around occupancy check so cars never teleport inside another car (incl. cross-street corners!)
+      if ((v.dir === 1 && v.pos > v.maxPos) || (v.dir === -1 && v.pos < v.minPos)) {
+        const wrapTarget = v.dir === 1 ? v.minPos : v.maxPos;
+        let entryClear = true;
+        for (let j = 0; j < this.vehicles.length; j++) {
+          const o = this.vehicles[j];
+          if (o === v) continue;
+          const cosO = Math.abs(Math.cos(o.heading));
+          const sinO = Math.abs(Math.sin(o.heading));
+          const oHalfX = (o.length * sinO + o.width * cosO) * 0.5;
+          const oHalfZ = (o.length * cosO + o.width * sinO) * 0.5;
+          const oHalfAlong = v.axis === 'x' ? oHalfX : oHalfZ;
+          const oHalfLat = v.axis === 'x' ? oHalfZ : oHalfX;
+          const distAlong = v.axis === 'x' ? Math.abs(o.group.position.x - wrapTarget) : Math.abs(o.group.position.z - wrapTarget);
+          const distLat = v.axis === 'x' ? Math.abs(o.group.position.z - vz) : Math.abs(o.group.position.x - vx);
+          if (distAlong < myHalfAlong + oHalfAlong + 10.0 && distLat < myHalfLat + oHalfLat + 1.5) {
+            entryClear = false;
+            break;
+          }
+        }
+        if (entryClear) {
+          v.pos = wrapTarget;
+        } else {
+          v.pos = v.dir === 1 ? v.maxPos : v.minPos;
+          v.curSpeed = 0;
+          blockedHard = true;
+        }
+      }
 
       if (v.axis === 'x') {
         v.group.position.x = v.pos;
@@ -1778,7 +1869,19 @@ export class CityBuilder {
         v.group.position.z = v.pos;
       }
 
-      const wDelta = (v.curSpeed / v.wheelRadius) * dt;
+      // F) Brake taillight glow & gentle obstacle honk
+      const braking = blockedHard || targetSpeed < v.curSpeed - 0.6 || v.curSpeed < 0.35;
+      for (let t = 0; t < v.taillightMats.length; t++) {
+        if (braking) v.taillightMats[t].color.setRGB(2.4, 0.22, 0.22);
+        else v.taillightMats[t].color.setRGB(1.2, 0.16, 0.16);
+      }
+
+      if (obstacleHonk && v.honkCooldown <= 0 && v.curSpeed > 2.5) {
+        this.sound.playHonk();
+        v.honkCooldown = 4.5;
+      }
+
+      const wDelta = (v.curSpeed / v.wheelRadius) * safeDt;
       for (let w = 0; w < v.wheelMeshes.length; w++) {
         v.wheelMeshes[w].rotation.x += wDelta;
       }

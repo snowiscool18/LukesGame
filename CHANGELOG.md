@@ -2,6 +2,12 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.14 — 2026-12-19
+- **Fix Multi-Car Traffic Pileups & Merging** ([src/game/city.ts](src/game/city.ts)):
+  - **Curbside Parking & Driving Lane Separation**: Shifted curbside parked cars closer to the curb (`Z = 15.35` on Meridian Ave, `145.35` on Harbor Blvd) and shifted all EW/NS driving lanes toward the centerlines for `3.05m` lateral clearance so westbound traffic no longer stalls next to parked cars.
+  - **Full Vehicle-to-Vehicle Spacing & Non-Penetration**: Fixed the traffic AI skipping `other.state === 'traffic'` cars — vehicles now smoothly match speed, brake asymmetrically, maintain safe oriented bumper gaps against ALL traffic, parked, and player-driven vehicles, yield to cross-street traffic inside intersections, and enforce a hard step clamp preventing overlap even on frame spikes.
+  - **Signalized Intersections, Safe Wrap-Around & Brake Lights**: Upgraded traffic lights to a 20-second cycle with a 1.5s all-red clearance window (cars stop cleanly behind crosswalk stop lines), nudged initial spawns out of intersections, added oriented-bbox wrap-around occupancy checks so cars never teleport onto perpendicular traffic, and lit up red brake taillights when slowing or stopped. Verified **`0` overlaps across 900 simulated frames** (`minSameLaneGap: 1.45m`).
+
 ## v0.0.13 — 2026-12-19
 - **Grand Floor 2 Art-Deco Hallway Overhaul & Complete Door Hardware** ([src/game/floor2Hallway.ts](src/game/floor2Hallway.ts), [src/game/hotel.ts](src/game/hotel.ts)):
   - Upgraded every suite door (`201`, `202`, `203`, `205`, `206`, plus the exterior face & doorway casing of **Suite `204`**) with carved walnut jambs & brass-inlay crown architraves, brass floor thresholds, matching molded woodgrain inset panels, brass bottom kickplates, sculpted **brushed-brass lever handles**, dark-glass **RFID electronic keycard readers** with glowing status LEDs, **brass optical peepholes**, beveled brass-backed room plaques, burgundy **"Do Not Disturb"** door hangers (`202`, `205`), and a folded *Aurelia Chronicle* morning newspaper outside Suite `203`, plus unique knock responses per suite.
