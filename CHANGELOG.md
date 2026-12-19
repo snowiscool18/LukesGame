@@ -2,6 +2,12 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.13 — 2026-12-19
+- **Grand Floor 2 Art-Deco Hallway Overhaul & Complete Door Hardware** ([src/game/floor2Hallway.ts](src/game/floor2Hallway.ts), [src/game/hotel.ts](src/game/hotel.ts)):
+  - Upgraded every suite door (`201`, `202`, `203`, `205`, `206`, plus the exterior face & doorway casing of **Suite `204`**) with carved walnut jambs & brass-inlay crown architraves, brass floor thresholds, matching molded woodgrain inset panels, brass bottom kickplates, sculpted **brushed-brass lever handles**, dark-glass **RFID electronic keycard readers** with glowing status LEDs, **brass optical peepholes**, beveled brass-backed room plaques, burgundy **"Do Not Disturb"** door hangers (`202`, `205`), and a folded *Aurelia Chronicle* morning newspaper outside Suite `203`, plus unique knock responses per suite.
+  - Added full architectural trim along every wall bay: walnut baseboards, raised paneled cream-stone wainscoting, molded chair rails, brass picture rails, stepped crown molding, fluted brass-inlay wall pilasters, gold-piped carpet runner borders, coffered ceiling beams, ceiling sprinklers/detectors, and **5 tiered Art-Deco brass chandeliers** paired with matching twin-wall sconces on North, South, and East walls.
+  - Furnished the corridor with a **marble-top grand console table** (twin brass/linen lamps, porcelain flower vase, brass dish) directly across from Suite `204` beneath a bespoke Art-Deco skyline panorama & brass-framed wayfinding sign, a **tall arched brass mirror & orchid half-console** terminating the East vista, framed gallery paintings with picture lights, a **tufted emerald velvet bench**, a **travertine marble elevator portal surround**, 3 potted palms, an illuminated hanging **`EXIT →`** sign, a glass-front fire extinguisher cabinet, an interactive **Ice & Chilled Water Station (`E`)**, and an interactive **brass birdcage bellhop luggage trolley (`E`)**.
+
 ## v0.0.12 — 2026-12-19
 - **Luxury Suite 204 Walk-In Marble Rain Shower Overhaul** ([src/game/suiteShower.ts](src/game/suiteShower.ts), [src/game/suiteFurniture.ts](src/game/suiteFurniture.ts), [src/game/hotel.ts](src/game/hotel.ts), [src/game/audio.ts](src/game/audio.ts)):
   - Built a full five-star walk-in shower enclosure with seamless world-space **Calacatta marble tile walls**, **Carrara hex-mosaic waterproof shower pan** (periodic integer tiling with zero wrap overlap), beveled marble curbs, vertical brushed-brass Schluter edge trims, and split bathroom baseboards.

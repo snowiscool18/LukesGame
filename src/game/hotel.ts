@@ -15,6 +15,7 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { buildRoundedSuite204Furniture } from './suiteFurniture';
 import { buildLuxuryRooftopLounge, RooftopResult } from './rooftopLounge';
+import { buildFloor2Hallway } from './floor2Hallway';
 import { createRealisticStandingPerson } from './humans';
 import { SoundEngine } from './audio';
 
@@ -631,14 +632,24 @@ export class HotelBuilder {
     doorMesh.position.set(0.68, 1.25, 0);
     this.suiteDoorPivot.add(doorMesh);
 
-    // Recessed molded door trim frames on interior side
+    // Recessed molded door trim frames on both interior and exterior hallway faces
     for (const [py, ph] of [
       [0.68, 0.85],
       [1.76, 0.96],
     ]) {
-      const panel = new THREE.Mesh(new RoundedBoxGeometry(0.92, ph, 0.03, 2, 0.012), darkWood);
-      panel.position.set(0.68, py, 0.048);
-      this.suiteDoorPivot.add(panel);
+      const panelIn = new THREE.Mesh(new RoundedBoxGeometry(0.92, ph, 0.03, 2, 0.012), darkWood);
+      panelIn.position.set(0.68, py, 0.048);
+      this.suiteDoorPivot.add(panelIn);
+      const panelOut = new THREE.Mesh(new RoundedBoxGeometry(0.92, ph, 0.03, 2, 0.012), darkWood);
+      panelOut.position.set(0.68, py, -0.048);
+      this.suiteDoorPivot.add(panelOut);
+    }
+
+    // Brushed-brass bottom kickplates on both sides
+    for (const kz of [0.053, -0.053]) {
+      const kick = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.19, 0.008), brass);
+      kick.position.set(0.68, 0.1, kz);
+      this.suiteDoorPivot.add(kick);
     }
 
     // Brass lever door handles on both sides
@@ -652,13 +663,44 @@ export class HotelBuilder {
       this.suiteDoorPivot.add(lever);
     }
 
-    // Brass "204" room plaque on outside of door
+    // Exterior dark-glass RFID electronic keycard lock bezel + emerald LED above handle
+    const rfidBezel = new THREE.Mesh(
+      new RoundedBoxGeometry(0.056, 0.082, 0.016, 2, 0.008),
+      new THREE.MeshPhysicalMaterial({ color: '#11161e', roughness: 0.1, metalness: 0.4, clearcoat: 1.0 })
+    );
+    rfidBezel.position.set(1.18, 1.21, -0.06);
+    this.suiteDoorPivot.add(rfidBezel);
+    const rfidLed = new THREE.Mesh(
+      new THREE.CircleGeometry(0.0055, 10),
+      new THREE.MeshBasicMaterial({ color: '#58f2a2' })
+    );
+    rfidLed.position.set(1.18, 1.23, -0.069);
+    rfidLed.rotation.y = Math.PI;
+    this.suiteDoorPivot.add(rfidLed);
+
+    // Exterior brass optical peephole (proud of panelOut outer face at -0.063)
+    const peep = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.012, 16), brass);
+    peep.rotation.x = Math.PI / 2;
+    peep.position.set(0.68, 1.54, -0.067);
+    this.suiteDoorPivot.add(peep);
+    const peepLens = new THREE.Mesh(
+      new THREE.CircleGeometry(0.01, 14),
+      new THREE.MeshBasicMaterial({ color: '#0d1118' })
+    );
+    peepLens.position.set(0.68, 1.54, -0.074);
+    peepLens.rotation.y = Math.PI;
+    this.suiteDoorPivot.add(peepLens);
+
+    // Brass-backed "204" room plaque on outside of door
+    const plaqueBacking = new THREE.Mesh(new RoundedBoxGeometry(0.4, 0.25, 0.014, 2, 0.01), brass);
+    plaqueBacking.position.set(0.68, 1.82, -0.069);
+    this.suiteDoorPivot.add(plaqueBacking);
     const plaqueTex = createSignTexture('204', '#261b14', '#ffe19c', '#d8b062', 160, 96);
     const plaque = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.36, 0.22),
+      new THREE.PlaneGeometry(0.36, 0.21),
       new THREE.MeshBasicMaterial({ map: plaqueTex })
     );
-    plaque.position.set(0.68, 1.72, -0.06);
+    plaque.position.set(0.68, 1.82, -0.078);
     plaque.rotation.y = Math.PI;
     this.suiteDoorPivot.add(plaque);
 
@@ -722,109 +764,17 @@ export class HotelBuilder {
 
     this.addPottedPlant(5.6, y0, 8.75, 0.95);
 
-    // === FLOOR 2 CORRIDOR DETAILS (Doors, Sconces, Clear Wayfinding Signs!) ===
-    const decorDoors: [number, number, string, number][] = [
-      [-9.2, 0.34, '202', Math.PI],
-      [9.2, 0.34, '206', Math.PI],
-      [-7.2, -3.94, '201', 0],
-      [0.0, -3.94, '203', 0],
-      [6.8, -3.94, '205', 0],
-    ];
-    for (const [dx, dz, num, rotY] of decorDoors) {
-      const dm = new THREE.Mesh(new THREE.BoxGeometry(1.32, 2.45, 0.08), walnut);
-      dm.position.set(dx, y0 + 1.22, dz);
-      this.group.add(dm);
-      const numMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.36, 0.22),
-        new THREE.MeshBasicMaterial({ map: createSignTexture(num, '#241a13', '#ffe19c', '#d8b062', 160, 96) })
-      );
-      numMesh.position.set(dx, y0 + 1.75, dz + (rotY === 0 ? 0.06 : -0.06));
-      numMesh.rotation.y = rotY;
-      this.group.add(numMesh);
-
-      this.interactables.push({
-        id: `door-${num}`,
-        label: () => `Knock on Suite ${num}`,
-        position: new THREE.Vector3(dx, y0 + 1.3, dz),
-        radius: 2.3,
-        onInteract: () => {
-          this.sound.playDoor(false);
-          this.callbacks.onShowToast(`Suite ${num}`, 'Do Not Disturb — a guest is resting inside.');
-        },
-      });
-    }
-
-    // Warm Corridor Wall Sconces (flanking the wayfinding sign cleanly — never overlapping!)
-    const sconceGlassMat = new THREE.MeshStandardMaterial({
-      color: '#fff4da',
-      emissive: new THREE.Color('#ffd38a'),
-      emissiveIntensity: 0.9,
-      roughness: 0.35,
-    });
-    const glowTex = createGlowSpriteTexture();
-    for (const sx of [-9.5, -3.5, 0.87, 5.93, 9.2]) {
-      const backplate = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.085, 0.085, 0.04, 16),
-        brass
-      );
-      backplate.rotation.x = Math.PI / 2;
-      backplate.position.set(sx, y0 + 1.95, -3.93);
-      this.group.add(backplate);
-
-      const glassShade = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.052, 0.044, 0.28, 14),
-        sconceGlassMat
-      );
-      glassShade.position.set(sx, y0 + 2.02, -3.84);
-      this.group.add(glassShade);
-
-      const halo = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: glowTex,
-          color: '#ffd994',
-          blending: THREE.AdditiveBlending,
-          transparent: true,
-          opacity: 0.34,
-          depthWrite: false,
-        })
-      );
-      halo.position.set(sx, y0 + 2.02, -3.72);
-      halo.scale.set(1.15, 1.15, 1);
-      this.group.add(halo);
-    }
-
-    const hallLight1 = new THREE.PointLight('#ffe0a8', 11, 20, 1.5);
-    hallLight1.position.set(-5.0, y0 + 3.4, -1.7);
-    this.group.add(hallLight1);
-
-    const hallLight2 = new THREE.PointLight('#ffe0a8', 11, 20, 1.5);
-    hallLight2.position.set(7.5, y0 + 3.4, -1.7);
-    this.group.add(hallLight2);
-
-    // Crystal-clear wayfinding sign right across from Suite 204 door on a beveled brass plaque!
-    const wayfindFrame = new THREE.Mesh(
-      new RoundedBoxGeometry(4.64, 0.72, 0.06, 3, 0.025),
-      brass
+    // === GRAND FLOOR 2 ART-DECO HALLWAY ===
+    const hallway = buildFloor2Hallway(this.group, y0, this.sound, (speaker, text) =>
+      this.callbacks.onShowToast(speaker, text)
     );
-    wayfindFrame.position.set(3.4, y0 + 2.86, -3.92);
-    this.group.add(wayfindFrame);
+    this.colliders.push(...hallway.colliders);
+    this.interactables.push(...hallway.interactables);
 
-    const wayfindTex = createSignTexture(
-      '← ELEVATOR  |  STAIRS TO LOBBY & ROOFTOP →',
-      '#141a28',
-      '#ffe5a8',
-      '#d8b062',
-      920,
-      116
-    );
-    const wayfind = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.5, 0.58),
-      new THREE.MeshBasicMaterial({ map: wayfindTex })
-    );
-    wayfind.position.set(3.4, y0 + 2.86, -3.885);
-    this.group.add(wayfind);
-
-    // Signs right at the Stairwell entrance on Floor 2
+    // Signs right at the Stairwell entrance on Floor 2 (with matching beveled brass frames!)
+    const stairUpFrame = new THREE.Mesh(new RoundedBoxGeometry(2.14, 0.56, 0.04, 2, 0.015), brass);
+    stairUpFrame.position.set(11.8, y0 + 3.3, -4.08);
+    this.group.add(stairUpFrame);
     const stairUpSign = new THREE.Mesh(
       new THREE.PlaneGeometry(2.0, 0.46),
       new THREE.MeshBasicMaterial({
@@ -834,6 +784,9 @@ export class HotelBuilder {
     stairUpSign.position.set(11.8, y0 + 3.3, -4.05);
     this.group.add(stairUpSign);
 
+    const stairDownFrame = new THREE.Mesh(new RoundedBoxGeometry(2.14, 0.56, 0.04, 2, 0.015), brass);
+    stairDownFrame.position.set(14.3, y0 + 3.3, -4.08);
+    this.group.add(stairDownFrame);
     const stairDownSign = new THREE.Mesh(
       new THREE.PlaneGeometry(2.0, 0.46),
       new THREE.MeshBasicMaterial({
