@@ -14,6 +14,7 @@ export class SoundEngine {
   private engineGain: GainNode | null = null;
   private showerGain: GainNode | null = null;
   private faucetGain: GainNode | null = null;
+  private screechGain: GainNode | null = null;
   private enabled = true;
   private initialized = false;
 
@@ -162,6 +163,21 @@ export class SoundEngine {
     faucetBand.connect(this.faucetGain);
     this.faucetGain.connect(this.masterGain);
     faucetSrc.start();
+
+    // Tire screech loop for drifting & hard braking (reusing showerBuffer)
+    const screechSrc = this.ctx.createBufferSource();
+    screechSrc.buffer = showerBuffer;
+    screechSrc.loop = true;
+    const screechBand = this.ctx.createBiquadFilter();
+    screechBand.type = 'bandpass';
+    screechBand.frequency.value = 1850;
+    screechBand.Q.value = 3.2;
+    this.screechGain = this.ctx.createGain();
+    this.screechGain.gain.value = 0.0;
+    screechSrc.connect(screechBand);
+    screechBand.connect(this.screechGain);
+    this.screechGain.connect(this.masterGain);
+    screechSrc.start();
   }
 
   public isEnabled(): boolean {
@@ -248,22 +264,40 @@ export class SoundEngine {
     src.stop(now + 2.2);
   }
 
-  public updateEngine(active: boolean, speedRatio: number, accelerating: boolean): void {
+  public updateEngine(
+    active: boolean,
+    speedRatio: number,
+    accelerating: boolean,
+    pitchScale = 1,
+    driftIntensity = 0,
+    rpm = 0.25
+  ): void {
     if (!this.ctx || !this.engineOsc || !this.engineSubOsc || !this.engineFilter || !this.engineGain) {
       return;
     }
     const now = this.ctx.currentTime;
     if (!active || !this.enabled) {
       this.engineGain.gain.setTargetAtTime(0, now, 0.12);
+      if (this.screechGain) this.screechGain.gain.setTargetAtTime(0, now, 0.08);
       return;
     }
     const clamped = Math.max(0, Math.min(1.25, speedRatio));
-    const baseFreq = 56 + clamped * 112 + (accelerating ? 18 : 0);
-    this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.09);
-    this.engineSubOsc.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.09);
-    this.engineFilter.frequency.setTargetAtTime(190 + clamped * 570 + (accelerating ? 120 : 0), now, 0.09);
-    const targetGain = 0.045 + Math.min(1, clamped) * 0.045 + (accelerating ? 0.025 : 0);
-    this.engineGain.gain.setTargetAtTime(targetGain, now, 0.1);
+    const rpmNorm = Math.max(0.15, Math.min(1.05, rpm));
+    const baseFreq = (42 + rpmNorm * 105 + (accelerating ? 10 : 0)) * pitchScale;
+    this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.06);
+    this.engineSubOsc.frequency.setTargetAtTime((21 + rpmNorm * 52) * pitchScale, now, 0.06);
+    this.engineFilter.frequency.setTargetAtTime(
+      (165 + rpmNorm * 580 + (accelerating ? 140 : 0)) * Math.max(0.65, pitchScale * 0.85),
+      now,
+      0.07
+    );
+    const targetGain = 0.042 + Math.min(1, clamped) * 0.045 + (accelerating ? 0.025 : 0);
+    this.engineGain.gain.setTargetAtTime(targetGain, now, 0.09);
+
+    if (this.screechGain) {
+      const targetScreech = Math.max(0, Math.min(1, driftIntensity)) * 0.085;
+      this.screechGain.gain.setTargetAtTime(targetScreech, now, 0.06);
+    }
   }
 
   public playCarDoor(entering: boolean): void {
@@ -413,13 +447,18 @@ export class SoundEngine {
     });
   }
 
-  public playHonk(): void {
+  public playHonk(heavy = false): void {
     if (!this.ctx || !this.masterGain || !this.enabled) return;
     const now = this.ctx.currentTime;
-    [0, 0.16].forEach((offset) => {
+    const offsets = heavy ? [0] : [0, 0.16];
+    const freqs = heavy ? [174.61, 220.0] : [392, 493.88];
+    const dur = heavy ? 0.34 : 0.12;
+    const cutoff = heavy ? 720 : 1100;
+    const vol = heavy ? 0.068 : 0.045;
+    offsets.forEach((offset) => {
       if (!this.ctx || !this.masterGain) return;
       const t = now + offset;
-      [392, 493.88].forEach((freq) => {
+      freqs.forEach((freq) => {
         if (!this.ctx || !this.masterGain) return;
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
@@ -427,16 +466,51 @@ export class SoundEngine {
         osc.frequency.setValueAtTime(freq, t);
         const filter = this.ctx.createBiquadFilter();
         filter.type = 'lowpass';
-        filter.frequency.value = 1100;
-        gain.gain.setValueAtTime(0.045, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+        filter.frequency.value = cutoff;
+        gain.gain.setValueAtTime(vol, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
         osc.connect(filter);
         filter.connect(gain);
         gain.connect(this.masterGain);
         osc.start(t);
-        osc.stop(t + 0.13);
+        osc.stop(t + dur + 0.02);
       });
     });
+  }
+
+  public playCarBump(intensity = 0.6): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const amp = Math.max(0.15, Math.min(1, intensity));
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+    g.gain.setValueAtTime(0.24 * amp, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.16);
+
+    const len = Math.floor(this.ctx.sampleRate * 0.09);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 650;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.14 * amp, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    src.connect(lp);
+    lp.connect(ng);
+    ng.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 0.095);
   }
 
   public playShopBell(): void {

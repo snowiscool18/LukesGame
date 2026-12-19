@@ -2,6 +2,17 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.19 — 2026-12-19
+- **5 Distinct Vehicle Classes & Major Driving Physics Overhaul** ([src/game/vehicles.ts](src/game/vehicles.ts), [src/game/city.ts](src/game/city.ts), [src/game/audio.ts](src/game/audio.ts), [src/game/WorldEngine.ts](src/game/WorldEngine.ts)):
+  - **5 Unmistakable Drivable Vehicle Types** (all parked near the hotel & rotating through city traffic):
+    1. **Apex GT Supercar** (`sports`): low wedge nose, carbon splitter, side air intakes, louvered engine cover, swan-neck GT wing, quad chrome exhausts, full-width crimson lightbar, racing seats, red-stripe sport wheel, and red brake calipers.
+    2. **Meridian Luxury Sedan & Yellow Cab** (`sedan`): sleek 3-box sedan with chrome beltline trim & twin exhausts, plus checkered Yellow Cab stripe livery & illuminated rooftop `TAXI` beacon variant.
+    3. **Titan 4×4 Crew-Cab Pickup Truck** (`pickup`): lifted stance, chunky tires, black fender flares, front steel bullbar, amber roof markers, running boards, hollow open bed with ribbed bedliner, tubular rollbar with dual spotlights, wooden crate, and red steel toolbox.
+    4. **Aurelia Commercial Box Delivery Truck** (`box_truck`): upright cab-over cab, aluminum fuel tank, dual-tier commercial mirrors, mudflaps, custom side brand liveries (`AURELIA EXPRESS`, `MERIDIAN LINENS`, `HARBOR FRESH`), and corrugated rear roll-up shutter door with latch & step bumper.
+    5. **Aurelia Metro Transit Bus** (`bus`): two-tone livery, glowing front/rear LED route marquees (`4 DOWNTOWN • PIER`), twin rooftop HVAC pods, hollow glass bi-fold entry door frame, rear tinted window & engine louvers, panoramic side glass, and yellow interior grab poles.
+  - **Overhauled 2D Driving Physics & Suspension**: Implemented world-velocity conservation across yaw rotation for authentic slip-angle drifting, speed-sensitive Ackermann wheelbase steering, per-class torque curves & aero drag, automatic multi-gear RPM curves, 3-point collision spine sliding, and sprung `bodyPivot` separation keeping all 4 tires planted during acceleration squat, brake dive, corner roll, and curb bounce.
+  - **Camera, HUD & Vehicle Audio**: Added body-pitch/roll cockpit immersion, drift-tracking dynamic chase camera with class-aware height, real multi-gear HUD readout (`P`/`R`/`1`–`6`), RPM-scaled engine pitch by vehicle class, bandpass tire screech loop during drifts, deep commercial air horn for trucks/buses, and collision bump SFX. Verified `maxOverlaps: 0` across 900 simulated traffic frames (`42` total vehicles, all `36` traffic moving `95.5m–346.5m`).
+
 ## v0.0.18 — 2026-12-19
 - **Fix Elevator Doorway Z-Fighting, Lobby Ceiling Patchwork & Upgrade Cab Interior** ([src/game/hotel.ts](src/game/hotel.ts)):
   - **Eliminated Doorway Z-Fighting & Overshoot**: Separated the elevator into 4 strictly disjoint X-tracks (`cabReturn [-12.34, -12.26]`, `cabDoors [-12.24, -12.18]`, `shaftDoors [-12.14, -12.08]`, East shaft framing walls `[-12.04, -11.90/-11.92]`) and replaced the linear door slide with a telescoping pocket-safe animation (`applyPocketSlide`) so doors stay cleanly inside `Z ∈ [-3.46, -0.14]` without clipping walls or shaft framing on Floors 1–3.

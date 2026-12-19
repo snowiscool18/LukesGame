@@ -295,6 +295,8 @@ export class CityBuilder {
     displayName: string;
     kind: VehicleKind;
     color: string;
+    isTaxi?: boolean;
+    cargoLabel?: string;
     x: number;
     z: number;
     heading: number;
@@ -308,7 +310,10 @@ export class CityBuilder {
     cruiseSpeed?: number;
   }): DrivableVehicle {
     const spec = getVehicleSpec(opts.kind);
-    const built = createDrivableVehicleMesh(opts.color, opts.kind);
+    const built = createDrivableVehicleMesh(opts.color, opts.kind, {
+      isTaxi: opts.isTaxi,
+      cargoLabel: opts.cargoLabel,
+    });
     built.group.position.set(opts.x, -0.12, opts.z);
     built.group.rotation.y = opts.heading;
     this.group.add(built.group);
@@ -321,20 +326,24 @@ export class CityBuilder {
       minX: opts.x - 1,
       maxX: opts.x + 1,
       minY: -0.12,
-      maxY: opts.kind === 'bus' ? 2.8 : 1.65,
+      maxY: spec.roofY,
       minZ: opts.z - 1,
       maxZ: opts.z + 1,
       active: opts.state === 'parked',
       surface: 'asphalt',
     };
 
+    const initSpeed = opts.state === 'traffic' ? (opts.cruiseSpeed ?? 10) : 0;
     const v: DrivableVehicle = {
       id: opts.id,
       displayName: opts.displayName,
       kind: opts.kind,
       color: opts.color,
+      isTaxi: opts.isTaxi,
+      cargoLabel: opts.cargoLabel,
       state: opts.state,
       group: built.group,
+      bodyPivot: built.bodyPivot,
       frontWheelPivots: built.frontWheelPivots,
       wheelMeshes: built.wheelMeshes,
       steeringWheelPivot: built.steeringWheelPivot,
@@ -350,10 +359,32 @@ export class CityBuilder {
       maxSpeed: spec.maxSpeed,
       reverseSpeed: spec.reverseSpeed,
       accel: spec.accel,
+      brakeForce: spec.brakeForce,
+      wheelbase: spec.wheelbase,
+      maxSteer: spec.maxSteer,
       turnRate: spec.turnRate,
+      grip: spec.grip,
+      driftGrip: spec.driftGrip,
+      mass: spec.mass,
+      rollScale: spec.rollScale,
+      pitchScale: spec.pitchScale,
+      suspStiffness: spec.suspStiffness,
+      enginePitchScale: spec.enginePitchScale,
+      heavyHorn: spec.heavyHorn,
+      gears: spec.gears,
       heading: opts.heading,
-      curSpeed: opts.state === 'traffic' ? (opts.cruiseSpeed ?? 10) : 0,
+      curSpeed: initSpeed,
+      velX: Math.sin(opts.heading) * initSpeed,
+      velZ: Math.cos(opts.heading) * initSpeed,
+      yawRate: 0,
       steerAngle: 0,
+      bodyPitch: 0,
+      bodyRoll: 0,
+      suspOffset: 0,
+      suspVel: 0,
+      driftIntensity: 0,
+      gear: 1,
+      rpm: 0.25,
       honkCooldown: 0,
       collider,
       axis: opts.axis,
@@ -374,11 +405,22 @@ export class CityBuilder {
   }
 
   private buildHotelPlazasAndTaxi(): void {
-    // 5 Curbside Drivable Parked Cars ready to hop in and drive!
+    // 6 Curbside Drivable Showcase Vehicles covering all 5 vehicle types + Yellow Cab!
+    this.spawnVehicle({
+      id: 'parked-sports-red',
+      displayName: 'Apex GT Supercar',
+      kind: 'sports',
+      color: '#d12638',
+      x: -8.8,
+      z: 15.35,
+      heading: -Math.PI / 2,
+      state: 'parked',
+    });
     this.spawnVehicle({
       id: 'parked-taxi-402',
-      displayName: 'Aurelia Cab #402',
-      kind: 'taxi',
+      displayName: 'Aurelia Yellow Cab #402',
+      kind: 'sedan',
+      isTaxi: true,
       color: '#f2be22',
       x: 8.8,
       z: 15.35,
@@ -386,40 +428,41 @@ export class CityBuilder {
       state: 'parked',
     });
     this.spawnVehicle({
-      id: 'parked-coupe-red',
-      displayName: 'Meridian GT Coupe',
-      kind: 'coupe',
-      color: '#c92a38',
-      x: -8.8,
-      z: 15.35,
-      heading: -Math.PI / 2,
-      state: 'parked',
-    });
-    this.spawnVehicle({
-      id: 'parked-sedan-pearl',
-      displayName: 'Pearl Executive Sedan',
-      kind: 'sedan',
-      color: '#eceff4',
-      x: 52.0,
-      z: 15.35,
+      id: 'parked-bus-metro',
+      displayName: 'Aurelia Metro Bus #4',
+      kind: 'bus',
+      color: '#2468a2',
+      x: -15.5,
+      z: 26.65,
       heading: Math.PI / 2,
       state: 'parked',
     });
     this.spawnVehicle({
-      id: 'parked-coupe-emerald',
-      displayName: 'Emerald GT Coupe',
-      kind: 'coupe',
-      color: '#1f7a56',
-      x: -52.0,
-      z: 15.35,
+      id: 'parked-pickup-cobalt',
+      displayName: 'Titan 4x4 Pickup Truck',
+      kind: 'pickup',
+      color: '#29588f',
+      x: -48.0,
+      z: 15.3,
       heading: -Math.PI / 2,
       state: 'parked',
     });
     this.spawnVehicle({
+      id: 'parked-boxtruck-express',
+      displayName: 'Aurelia Express Box Truck',
+      kind: 'box_truck',
+      cargoLabel: 'AURELIA EXPRESS',
+      color: '#eef2f6',
+      x: 48.0,
+      z: 15.25,
+      heading: Math.PI / 2,
+      state: 'parked',
+    });
+    this.spawnVehicle({
       id: 'parked-sedan-harbor',
-      displayName: 'Harbor Cruiser Sedan',
+      displayName: 'Meridian Executive Sedan',
       kind: 'sedan',
-      color: '#2b558c',
+      color: '#e6ebf2',
       x: 16.0,
       z: 145.35,
       heading: -Math.PI / 2,
@@ -1250,7 +1293,12 @@ export class CityBuilder {
   }
 
   private buildTraffic(): void {
-    const carColors = ['#f2be22', '#f2be22', '#2b558c', '#c93c3c', '#e6eaef', '#2f7a58', '#3c4352', '#d97a38'];
+    const sportsColors = ['#d12638', '#e06424', '#edf1f7', '#1d7856', '#223663'];
+    const pickupColors = ['#3b4656', '#2b6b4a', '#a32e2e', '#2b558c', '#b89c72'];
+    const truckColors = ['#eef2f6', '#23456b', '#a82c2c', '#1f6b50'];
+    const truckLabels = ['AURELIA EXPRESS', 'MERIDIAN LINENS', 'HARBOR FRESH'];
+    const sedanColors = ['#e6eaef', '#2b558c', '#3c4352', '#7c2a3a'];
+    const busColors = ['#2468a2', '#247a5b'];
 
     const spawnLane = (
       axis: 'x' | 'z',
@@ -1264,28 +1312,57 @@ export class CityBuilder {
       const spacing = (maxPos - minPos) / count;
       for (let i = 0; i < count; i++) {
         const idx = i + seedOffset;
-        const isBus = idx % 9 === 0;
-        const color = isBus ? '#276ea8' : carColors[idx % carColors.length];
-        const isTaxi = !isBus && color === '#f2be22';
-        const isCoupe = !isBus && !isTaxi && idx % 5 === 0;
-        const kind: VehicleKind = isBus ? 'bus' : isTaxi ? 'taxi' : isCoupe ? 'coupe' : 'sedan';
-        const displayName = isBus
-          ? 'Aurelia Transit Bus'
-          : isTaxi
-            ? 'Aurelia Yellow Cab'
-            : isCoupe
-              ? 'Aurelia GT Coupe'
-              : 'Aurelia City Sedan';
+        const slot = idx % 10;
+        let kind: VehicleKind;
+        let color: string;
+        let displayName: string;
+        let isTaxi = false;
+        let cargoLabel: string | undefined;
+        let cruiseSpeed: number;
+
+        if (slot === 0) {
+          kind = 'bus';
+          color = busColors[idx % busColors.length];
+          displayName = 'Aurelia Metro Bus';
+          cruiseSpeed = 8.2;
+        } else if (slot === 1 || slot === 6) {
+          kind = 'sports';
+          color = sportsColors[idx % sportsColors.length];
+          displayName = 'Apex GT Supercar';
+          cruiseSpeed = 12.8;
+        } else if (slot === 2 || slot === 7) {
+          kind = 'pickup';
+          color = pickupColors[idx % pickupColors.length];
+          displayName = 'Titan 4x4 Pickup';
+          cruiseSpeed = 10.6;
+        } else if (slot === 3 || slot === 8) {
+          kind = 'box_truck';
+          color = truckColors[idx % truckColors.length];
+          cargoLabel = truckLabels[idx % truckLabels.length];
+          displayName = 'Aurelia Delivery Truck';
+          cruiseSpeed = 8.8;
+        } else if (slot === 4) {
+          kind = 'sedan';
+          isTaxi = true;
+          color = '#f2be22';
+          displayName = 'Aurelia Yellow Cab';
+          cruiseSpeed = 11.2;
+        } else {
+          kind = 'sedan';
+          color = sedanColors[idx % sedanColors.length];
+          displayName = 'Meridian City Sedan';
+          cruiseSpeed = 11.2 + (idx % 3) * 0.8;
+        }
 
         let pos = minPos + i * spacing + ((idx * 13) % 18);
         const crossCenters = axis === 'x' ? [-31, 31] : [21, 89, 151];
         for (const ic of crossCenters) {
-          if (Math.abs(pos - ic) < 10.5) {
-            pos = ic - dir * 13.5;
+          if (Math.abs(pos - ic) < 12.0) {
+            pos = ic - dir * 15.5;
           }
         }
-        if (pos < minPos) pos = minPos + 4;
-        if (pos > maxPos) pos = maxPos - 4;
+        if (pos < minPos) pos = minPos + 5;
+        if (pos > maxPos) pos = maxPos - 5;
         const x = axis === 'x' ? pos : laneCoord;
         const z = axis === 'x' ? laneCoord : pos;
         const heading =
@@ -1296,6 +1373,8 @@ export class CityBuilder {
           displayName,
           kind,
           color,
+          isTaxi,
+          cargoLabel,
           x,
           z,
           heading,
@@ -1306,7 +1385,7 @@ export class CityBuilder {
           pos,
           minPos,
           maxPos,
-          cruiseSpeed: isBus ? 8.2 : isCoupe ? 12.6 : 10.5 + (idx % 4) * 1.4,
+          cruiseSpeed,
         });
       }
     };
@@ -1427,7 +1506,8 @@ export class CityBuilder {
       const v = this.vehicles[i];
       if (v.state === 'driven') continue;
       const dist = Math.hypot(v.group.position.x - camPos.x, v.group.position.z - camPos.z);
-      const maxRange = v.kind === 'bus' ? 5.8 : 4.4;
+      const maxRange =
+        v.kind === 'bus' ? 5.8 : v.kind === 'box_truck' ? 5.0 : v.kind === 'pickup' ? 4.6 : 4.4;
       if (dist > maxRange) continue;
 
       toCar
@@ -1450,13 +1530,29 @@ export class CityBuilder {
     v.collider.active = false;
     v.steerAngle = 0;
     v.curSpeed = Math.abs(v.curSpeed) > 1 ? v.curSpeed * 0.35 : 0;
-    v.group.updateMatrixWorld();
+    v.velX = Math.sin(v.heading) * v.curSpeed;
+    v.velZ = Math.cos(v.heading) * v.curSpeed;
+    v.yawRate = 0;
+    v.driftIntensity = 0;
+    v.group.updateMatrixWorld(true);
   }
 
   public parkVehicle(v: DrivableVehicle): void {
     v.state = 'parked';
     v.curSpeed = 0;
+    v.velX = 0;
+    v.velZ = 0;
+    v.yawRate = 0;
     v.steerAngle = 0;
+    v.driftIntensity = 0;
+    v.bodyPitch = 0;
+    v.bodyRoll = 0;
+    v.suspOffset = 0;
+    v.suspVel = 0;
+    v.gear = 1;
+    v.rpm = 0.2;
+    v.bodyPivot.rotation.set(0, 0, 0);
+    v.bodyPivot.position.set(0, 0, 0);
     for (let i = 0; i < v.frontWheelPivots.length; i++) {
       v.frontWheelPivots[i].rotation.y = 0;
     }
@@ -1482,13 +1578,13 @@ export class CityBuilder {
 
     const fwdX = Math.sin(heading);
     const fwdZ = Math.cos(heading);
-    const offset = v.length * 0.28;
-    const rad = v.width * 0.46;
-
-    const pts: [number, number][] = [
-      [cx + fwdX * offset, cz + fwdZ * offset],
-      [cx - fwdX * offset, cz - fwdZ * offset],
-    ];
+    const rad = v.width * 0.44;
+    // 3-point collision spine covers front, center & rear cleanly even on buses & box trucks
+    const fracs = [-0.34, 0, 0.34];
+    const pts: [number, number][] = fracs.map((f) => [
+      cx + fwdX * (v.length * f),
+      cz + fwdZ * (v.length * f),
+    ]);
 
     // Keep cars out of the hotel lobby and all 8 walk-in shop interiors
     for (const [px, pz] of pts) {
@@ -1521,14 +1617,12 @@ export class CityBuilder {
       if (other === v) continue;
       const oFwdX = Math.sin(other.heading);
       const oFwdZ = Math.cos(other.heading);
-      const oOff = other.length * 0.28;
-      const oRad = other.width * 0.45;
-      const oPts: [number, number][] = [
-        [other.group.position.x + oFwdX * oOff, other.group.position.z + oFwdZ * oOff],
-        [other.group.position.x - oFwdX * oOff, other.group.position.z - oFwdZ * oOff],
-      ];
+      const oRad = other.width * 0.44;
+      const oFracs = other.length > 5.0 ? [-0.34, 0, 0.34] : [-0.28, 0.28];
       for (const [px, pz] of pts) {
-        for (const [ox, oz] of oPts) {
+        for (let k = 0; k < oFracs.length; k++) {
+          const ox = other.group.position.x + oFwdX * (other.length * oFracs[k]);
+          const oz = other.group.position.z + oFwdZ * (other.length * oFracs[k]);
           if (Math.hypot(px - ox, pz - oz) < rad + oRad) {
             return { hit: true, hitCar: other };
           }
@@ -1545,46 +1639,95 @@ export class CityBuilder {
     dt: number,
     allColliders: AABBCollider[]
   ): void {
-    const safeDt = Math.min(dt, 0.05);
+    const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
     if (v.honkCooldown > 0) v.honkCooldown -= safeDt;
 
+    // 1. Decompose world velocity into vehicle-local forward & lateral components
+    const fwdX = Math.sin(v.heading);
+    const fwdZ = Math.cos(v.heading);
+    const rightX = -Math.cos(v.heading);
+    const rightZ = Math.sin(v.heading);
+
+    const prevFwd = v.velX * fwdX + v.velZ * fwdZ;
+    let vFwd = prevFwd;
+    let vLat = v.velX * rightX + v.velZ * rightZ;
+
+    // 2. Torque curve, aero drag, braking & rolling resistance
     const topSpeed = input.boost ? v.maxSpeed * 1.18 : v.maxSpeed;
-    const accelRate = input.boost ? v.accel * 1.25 : v.accel;
+    const accelRate = input.boost ? v.accel * 1.24 : v.accel;
+    const speedFrac = Math.min(1, Math.max(0, vFwd / topSpeed));
+    const torqueMult = 1.26 - 0.68 * speedFrac * speedFrac;
 
     if (input.brake) {
-      // Handbrake stops quickly
-      const brakeDecel = 22 * safeDt;
-      if (Math.abs(v.curSpeed) <= brakeDecel) v.curSpeed = 0;
-      else v.curSpeed -= Math.sign(v.curSpeed) * brakeDecel;
+      const decel = v.brakeForce * safeDt;
+      if (Math.abs(vFwd) <= decel) vFwd = 0;
+      else vFwd -= Math.sign(vFwd) * decel;
     } else if (input.throttle > 0) {
-      if (v.curSpeed < 0) v.curSpeed = Math.min(0, v.curSpeed + 20 * safeDt);
-      else v.curSpeed = Math.min(topSpeed, v.curSpeed + accelRate * safeDt);
+      if (vFwd < -0.15) vFwd = Math.min(0, vFwd + v.brakeForce * 1.1 * safeDt);
+      else vFwd = Math.min(topSpeed, vFwd + accelRate * torqueMult * safeDt);
     } else if (input.throttle < 0) {
-      if (v.curSpeed > 0.2) v.curSpeed = Math.max(0, v.curSpeed - 20 * safeDt);
-      else v.curSpeed = Math.max(-v.reverseSpeed, v.curSpeed - accelRate * 0.72 * safeDt);
+      if (vFwd > 0.2) vFwd = Math.max(0, vFwd - v.brakeForce * safeDt);
+      else vFwd = Math.max(-v.reverseSpeed, vFwd - accelRate * 0.72 * safeDt);
     } else {
-      // Smooth rolling drag
-      const drag = 4.6 * safeDt;
-      if (Math.abs(v.curSpeed) <= drag) v.curSpeed = 0;
-      else v.curSpeed -= Math.sign(v.curSpeed) * drag;
+      const roll = 1.35 * safeDt;
+      if (Math.abs(vFwd) <= roll) vFwd = 0;
+      else vFwd -= Math.sign(vFwd) * roll;
     }
 
-    // Speed-sensitive smooth steering angle
-    const highSpeedDamp = THREE.MathUtils.lerp(1.0, 0.56, Math.min(1, Math.abs(v.curSpeed) / 24));
-    const targetSteer = input.steer * 0.44 * highSpeedDamp;
-    v.steerAngle = THREE.MathUtils.lerp(v.steerAngle, targetSteer, Math.min(1, safeDt * 10));
+    // Subtle quadratic aerodynamic drag
+    vFwd -= 0.0045 * vFwd * Math.abs(vFwd) * safeDt;
+    if (Math.abs(vFwd) < 0.08 && input.throttle === 0) vFwd = 0;
 
-    // Steering rotates heading cleanly (+steer = left = +heading when moving forward)
-    const speedFactor = Math.min(1, Math.abs(v.curSpeed) / 3.5);
-    const dirSign = v.curSpeed >= 0 ? 1 : -1;
-    const nextHeading = v.heading + v.steerAngle * v.turnRate * dirSign * speedFactor * safeDt;
+    // 3. Speed-sensitive Ackermann wheelbase steering + drift kick
+    const highSpeedLimit = THREE.MathUtils.lerp(
+      v.maxSteer,
+      v.maxSteer * 0.44,
+      Math.min(1, Math.abs(vFwd) / 28)
+    );
+    const targetSteer = input.steer * highSpeedLimit;
+    const steerLerpRate = input.steer === 0 ? 11.5 : 7.5;
+    v.steerAngle = THREE.MathUtils.lerp(v.steerAngle, targetSteer, Math.min(1, safeDt * steerLerpRate));
 
-    const fwdX = Math.sin(nextHeading);
-    const fwdZ = Math.cos(nextHeading);
+    const ackermannYaw = (vFwd / v.wheelbase) * Math.tan(v.steerAngle);
+    const driftKick = input.brake && vFwd > 4.5 ? input.steer * 0.82 * Math.min(1, vFwd / 12) : 0;
+    const maxYaw = v.turnRate * 1.25;
+    const targetYawRate = THREE.MathUtils.clamp(ackermannYaw + driftKick, -maxYaw, maxYaw);
+    v.yawRate = THREE.MathUtils.lerp(v.yawRate, targetYawRate, Math.min(1, safeDt * 12));
+    const nextHeading = v.heading + v.yawRate * safeDt;
+
+    // 4. Conserve world velocity across yaw rotation so turning induces real slip angle!
+    const tmpVelX = fwdX * vFwd + rightX * vLat;
+    const tmpVelZ = fwdZ * vFwd + rightZ * vLat;
+    const nFwdX = Math.sin(nextHeading);
+    const nFwdZ = Math.cos(nextHeading);
+    const nRightX = -Math.cos(nextHeading);
+    const nRightZ = Math.sin(nextHeading);
+
+    vFwd = tmpVelX * nFwdX + tmpVelZ * nFwdZ;
+    vLat = tmpVelX * nRightX + tmpVelZ * nRightZ;
+
+    // Lateral tire grip & slip (handbrake lowers lateral grip for smooth drifts)
+    const activeGrip = input.brake
+      ? v.driftGrip
+      : v.grip * THREE.MathUtils.lerp(1.0, 0.72, Math.min(1, Math.abs(vFwd) / 28));
+    vLat *= Math.exp(-activeGrip * safeDt);
+    if (Math.abs(vLat) < 0.02) vLat = 0;
+
+    v.driftIntensity = THREE.MathUtils.clamp(
+      Math.max(0, (Math.abs(vLat) - 0.8) / 3.8) +
+        (input.brake && Math.abs(input.steer) > 0.2 && Math.abs(vFwd) > 6 ? 0.35 : 0),
+      0,
+      1
+    );
+
+    // 5. Recombine world velocity & resolve 3-point collision sliding
+    let nextVelX = nFwdX * vFwd + nRightX * vLat;
+    let nextVelZ = nFwdZ * vFwd + nRightZ * vLat;
+
     const curX = v.group.position.x;
     const curZ = v.group.position.z;
-    const nextX = curX + fwdX * v.curSpeed * safeDt;
-    const nextZ = curZ + fwdZ * v.curSpeed * safeDt;
+    const nextX = curX + nextVelX * safeDt;
+    const nextZ = curZ + nextVelZ * safeDt;
 
     const fullHit = this.carHitsWorld(nextX, nextZ, nextHeading, v, allColliders);
     if (!fullHit.hit) {
@@ -1592,25 +1735,37 @@ export class CityBuilder {
       v.group.position.z = nextZ;
       v.heading = nextHeading;
     } else {
-      if (fullHit.hitCar && v.honkCooldown <= 0 && Math.abs(v.curSpeed) > 3) {
-        this.sound.playHonk();
+      const impactSpeed = Math.hypot(nextVelX, nextVelZ);
+      if (impactSpeed > 3.2) {
+        this.sound.playCarBump(Math.min(1, impactSpeed / 14));
+        v.bodyPitch = Math.min(0.085, v.bodyPitch + 0.035);
+      }
+      if (fullHit.hitCar && v.honkCooldown <= 0 && impactSpeed > 3) {
+        this.sound.playHonk(v.heavyHorn);
         v.honkCooldown = 2.0;
       }
-      // Try smooth axis sliding along walls/curbs
       const tryX = this.carHitsWorld(nextX, curZ, nextHeading, v, allColliders);
       const tryZ = this.carHitsWorld(curX, nextZ, nextHeading, v, allColliders);
       if (!tryX.hit) {
         v.group.position.x = nextX;
-        v.curSpeed *= 0.48;
+        nextVelZ = 0;
+        nextVelX *= 0.74;
       } else if (!tryZ.hit) {
         v.group.position.z = nextZ;
-        v.curSpeed *= 0.48;
+        nextVelX = 0;
+        nextVelZ *= 0.74;
       } else {
-        v.curSpeed *= -0.15;
+        nextVelX *= -0.18;
+        nextVelZ *= -0.18;
+        v.yawRate *= 0.2;
       }
     }
 
-    // Smooth ground height transition between street asphalt (-0.12) & sidewalk curb (0.0)
+    v.velX = nextVelX;
+    v.velZ = nextVelZ;
+    v.curSpeed = v.velX * Math.sin(v.heading) + v.velZ * Math.cos(v.heading);
+
+    // 6. Ground height transition & spring-damper curb bounce suspension
     let groundY = -0.12;
     const cx = v.group.position.x;
     const cz = v.group.position.z;
@@ -1621,10 +1776,43 @@ export class CityBuilder {
         groundY = Math.max(groundY, c.maxY - 0.12);
       }
     }
-    v.group.position.y = THREE.MathUtils.lerp(v.group.position.y, groundY, Math.min(1, safeDt * 12));
+    const prevGroundY = v.group.position.y;
+    const heightDiff = groundY - prevGroundY;
+    v.group.position.y = THREE.MathUtils.lerp(prevGroundY, groundY, Math.min(1, safeDt * 14));
+    v.suspVel += heightDiff * v.suspStiffness * safeDt - v.suspOffset * v.suspStiffness * safeDt;
+    v.suspVel *= Math.exp(-7.5 * safeDt);
+    v.suspOffset = THREE.MathUtils.clamp(v.suspOffset + v.suspVel * safeDt, -0.09, 0.09);
+
+    // Weight transfer pitch (nose UP squat on accel = -rotX, nose DOWN dive on brake = +rotX) & roll
+    const longAccel = (v.curSpeed - prevFwd) / Math.max(safeDt, 0.008);
+    const latG = v.curSpeed * v.yawRate;
+    const targetPitch = THREE.MathUtils.clamp(-longAccel * v.pitchScale, -0.075, 0.085);
+    const targetRoll = THREE.MathUtils.clamp(latG * v.rollScale, -0.11, 0.11);
+    v.bodyPitch = THREE.MathUtils.lerp(v.bodyPitch, targetPitch, Math.min(1, safeDt * 9.5));
+    v.bodyRoll = THREE.MathUtils.lerp(v.bodyRoll, targetRoll, Math.min(1, safeDt * 9.5));
+
+    v.bodyPivot.rotation.set(v.bodyPitch, 0, v.bodyRoll);
+    v.bodyPivot.position.y = v.suspOffset;
     v.group.rotation.y = v.heading;
 
-    // Animate steering wheel, front steering wheels, and all 4 spinning wheels
+    // 7. Automatic multi-gear & sawtooth RPM simulation
+    const absSpd = Math.abs(v.curSpeed);
+    if (v.curSpeed < -0.2) {
+      v.gear = 0;
+      v.rpm = THREE.MathUtils.clamp(0.22 + (absSpd / v.reverseSpeed) * 0.65, 0.2, 0.95);
+    } else if (absSpd < 0.2 && input.throttle === 0) {
+      v.gear = 1;
+      v.rpm = 0.2;
+    } else {
+      const ratio = Math.min(0.999, absSpd / v.maxSpeed);
+      const rawGear = 1 + Math.floor(ratio * v.gears);
+      v.gear = Math.min(v.gears, Math.max(1, rawGear));
+      const bandWidth = 1 / v.gears;
+      const bandPos = (ratio - (v.gear - 1) * bandWidth) / bandWidth;
+      v.rpm = THREE.MathUtils.clamp(0.28 + bandPos * 0.68 + (input.throttle > 0 ? 0.08 : 0), 0.2, 1.0);
+    }
+
+    // 8. Animate steering wheel, front steering wheels, and all 4 spinning wheels
     v.steeringWheelPivot.rotation.z = -v.steerAngle * 5.2;
     for (let i = 0; i < v.frontWheelPivots.length; i++) {
       v.frontWheelPivots[i].rotation.y = v.steerAngle;
@@ -1641,7 +1829,7 @@ export class CityBuilder {
       else v.taillightMats[i].color.setRGB(1.2, 0.16, 0.16);
     }
 
-    v.group.updateMatrixWorld();
+    v.group.updateMatrixWorld(true);
   }
 
   public update(
@@ -1869,15 +2057,22 @@ export class CityBuilder {
         v.group.position.z = v.pos;
       }
 
-      // F) Brake taillight glow & gentle obstacle honk
+      v.velX = Math.sin(v.heading) * v.curSpeed;
+      v.velZ = Math.cos(v.heading) * v.curSpeed;
+
+      // F) Brake taillight glow, light nose-dive pitch & gentle obstacle honk
       const braking = blockedHard || targetSpeed < v.curSpeed - 0.6 || v.curSpeed < 0.35;
+      const targetTrafficPitch = braking && v.curSpeed > 0.5 ? 0.022 : 0;
+      v.bodyPitch = THREE.MathUtils.lerp(v.bodyPitch, targetTrafficPitch, Math.min(1, safeDt * 7));
+      v.bodyPivot.rotation.x = v.bodyPitch;
+
       for (let t = 0; t < v.taillightMats.length; t++) {
         if (braking) v.taillightMats[t].color.setRGB(2.4, 0.22, 0.22);
         else v.taillightMats[t].color.setRGB(1.2, 0.16, 0.16);
       }
 
       if (obstacleHonk && v.honkCooldown <= 0 && v.curSpeed > 2.5) {
-        this.sound.playHonk();
+        this.sound.playHonk(v.heavyHorn);
         v.honkCooldown = 4.5;
       }
 

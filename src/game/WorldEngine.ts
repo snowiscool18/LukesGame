@@ -324,9 +324,9 @@ export class WorldEngine {
         );
       }
 
-      // Driving car horn
+      // Driving car horn (deep air horn for box trucks & buses)
       if (e.code === 'KeyF' && this.player.mode === 'driving') {
-        this.sound.playHonk();
+        this.sound.playHonk(this.activeVehicle?.heavyHorn ?? false);
       }
 
       // Elevator floor hotkeys when inside elevator cab
@@ -591,7 +591,7 @@ export class WorldEngine {
     this.dom.controlsBar.innerHTML = DRIVE_CONTROLS_HTML;
     this.showToast(
       v.displayName,
-      'WASD to drive • Shift turbo • Space brake • F horn • C camera • E to exit'
+      'WASD to drive • Shift turbo • Space drift/brake • F horn • C camera • E to exit'
     );
   }
 
@@ -793,45 +793,66 @@ export class WorldEngine {
 
       const speedRatio = Math.abs(v.curSpeed) / v.maxSpeed;
       if (this.player.driveCamMode === 'cockpit') {
-        const eyeWorld = v.driverEyeLocal.clone().applyMatrix4(v.group.matrixWorld);
+        const eyeWorld = v.driverEyeLocal.clone().applyMatrix4(v.bodyPivot.matrixWorld);
         const vib = Math.sin(this.elapsed * 32) * Math.min(0.006, speedRatio * 0.005);
         this.camera.position.set(eyeWorld.x, eyeWorld.y + vib, eyeWorld.z);
         this.camera.rotation.order = 'YXZ';
         this.camera.rotation.y = v.heading + Math.PI + this.player.driveLookYaw;
-        this.camera.rotation.x = this.player.driveLookPitch;
-        this.camera.rotation.z = -v.steerAngle * speedRatio * 0.03;
+        this.camera.rotation.x = this.player.driveLookPitch - v.bodyPitch * 0.45;
+        this.camera.rotation.z = v.bodyRoll * 0.35;
       } else {
-        const camAngle = v.heading + this.player.driveLookYaw;
+        // Blend chase yaw gently toward actual travel velocity when drifting forward
+        let driftOffset = 0;
+        const speedMag = Math.hypot(v.velX, v.velZ);
+        if (v.curSpeed > 4.5 && speedMag > 4.5) {
+          const velHeading = Math.atan2(v.velX, v.velZ);
+          const diff = Math.atan2(
+            Math.sin(velHeading - v.heading),
+            Math.cos(velHeading - v.heading)
+          );
+          driftOffset = diff * 0.32;
+        }
+        const camAngle = v.heading + driftOffset + this.player.driveLookYaw;
+        const dynDist = v.chaseDist + (boost ? 0.65 : brake ? -0.35 : 0);
         const desired = new THREE.Vector3(
-          v.group.position.x - Math.sin(camAngle) * v.chaseDist,
+          v.group.position.x - Math.sin(camAngle) * dynDist,
           Math.max(1.2, v.group.position.y + v.chaseHeight - Math.sin(this.player.driveLookPitch) * 2.1),
-          v.group.position.z - Math.cos(camAngle) * v.chaseDist
+          v.group.position.z - Math.cos(camAngle) * dynDist
         );
         this.chaseCamPos.lerp(desired, Math.min(1, dt * 8.5));
         this.camera.position.copy(this.chaseCamPos);
+        const lookY =
+          v.kind === 'bus' || v.kind === 'box_truck' ? 1.85 : v.kind === 'pickup' ? 1.35 : 1.0;
         this.camera.lookAt(
           v.group.position.x + Math.sin(v.heading) * 2.2,
-          v.group.position.y + (v.kind === 'bus' ? 1.85 : 1.05),
+          v.group.position.y + lookY,
           v.group.position.z + Math.cos(v.heading) * 2.2
         );
       }
 
-      const targetFov = 68 + Math.min(11, speedRatio * 11);
+      const targetFov = 68 + Math.min(13, speedRatio * (boost ? 13 : 10));
       if (Math.abs(this.camera.fov - targetFov) > 0.05) {
         this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 6));
         this.camera.updateProjectionMatrix();
       }
 
-      this.sound.updateEngine(!this.paused, speedRatio, throttle > 0);
+      this.sound.updateEngine(
+        !this.paused,
+        speedRatio,
+        throttle > 0,
+        v.enginePitchScale,
+        v.driftIntensity,
+        v.rpm
+      );
 
       const mph = Math.round(Math.abs(v.curSpeed) * 2.237);
       this.dom.driveSpeed.textContent = String(mph);
       const gear =
-        brake || Math.abs(v.curSpeed) < 0.2
+        Math.abs(v.curSpeed) < 0.2 && throttle === 0
           ? 'P'
           : v.curSpeed < -0.2
             ? 'R'
-            : String(Math.min(5, 1 + Math.floor(speedRatio * 4.5)));
+            : String(v.gear);
       this.dom.driveGear.textContent = gear;
       this.dom.driveSpeedBar.style.width = `${Math.min(100, Math.round(speedRatio * 100))}%`;
     } else {
