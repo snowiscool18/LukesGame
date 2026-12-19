@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AABBCollider, RampCollider, SurfaceType } from './types';
 
-export type PlayerMode = 'bed' | 'getting_up' | 'walking' | 'sitting' | 'driving' | 'claw' | 'waterslide';
+export type PlayerMode = 'bed' | 'getting_up' | 'walking' | 'sitting' | 'driving' | 'claw' | 'waterslide' | 'vent_crawl';
 
 export interface BedPose {
   eyePos: THREE.Vector3;
@@ -168,6 +168,28 @@ export class PlayerController {
     this.velocity.set(0, 0, 0);
     this.grounded = true;
     this.resetFallTracking();
+  }
+
+  public teleportTo(pos: THREE.Vector3, yaw: number, pitch = -0.04): void {
+    this.mode = 'walking';
+    this.position.copy(pos);
+    this.yaw = yaw;
+    this.pitch = pitch;
+    this.velocity.set(0, 0, 0);
+    this.grounded = true;
+    this.resetFallTracking();
+    this.clearKeys();
+  }
+
+  public enterVentCrawl(): void {
+    this.mode = 'vent_crawl';
+    this.velocity.set(0, 0, 0);
+    this.resetFallTracking();
+    this.clearKeys();
+  }
+
+  public exitVentCrawl(pos: THREE.Vector3, yaw: number): void {
+    this.teleportTo(pos, yaw, -0.02);
   }
 
   public canStandAt(x: number, z: number, y: number, colliders: AABBCollider[]): boolean {
@@ -355,7 +377,7 @@ export class PlayerController {
       return;
     }
 
-    if (this.mode === 'claw' || this.mode === 'waterslide') {
+    if (this.mode === 'claw' || this.mode === 'waterslide' || this.mode === 'vent_crawl') {
       return;
     }
 

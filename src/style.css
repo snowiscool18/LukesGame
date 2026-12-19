@@ -1382,6 +1382,218 @@ kbd {
   justify-content: center;
 }
 
+/* Police Red/Blue Strobe Edge Vignette */
+.police-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 12;
+  transition: opacity 0.08s linear;
+}
+
+/* Top-Center Police Wanted Pursuit HUD */
+.police-hud {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(300px, calc(100vw - 40px));
+  padding: 10px 14px;
+  z-index: 15;
+  pointer-events: none;
+  border-color: rgba(59, 130, 246, 0.55);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), 0 0 22px rgba(239, 68, 68, 0.25);
+}
+
+.police-hud.evading {
+  border-color: rgba(52, 211, 153, 0.55);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), 0 0 20px rgba(52, 211, 153, 0.2);
+}
+
+.police-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.police-beacon {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff2c42;
+  box-shadow: 0 0 12px #ff2c42;
+  animation: policeBeaconFlash 0.5s steps(2, end) infinite;
+}
+
+.police-hud.evading .police-beacon {
+  background: #34d399;
+  box-shadow: 0 0 10px #34d399;
+  animation: none;
+}
+
+@keyframes policeBeaconFlash {
+  0% {
+    background: #ff2c42;
+    box-shadow: 0 0 12px #ff2c42;
+  }
+  50% {
+    background: #2f82ff;
+    box-shadow: 0 0 12px #2f82ff;
+  }
+}
+
+.police-stars {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #fff6f7;
+}
+
+.police-status {
+  margin-top: 4px;
+  text-align: center;
+  font-size: 11px;
+  color: rgba(235, 241, 255, 0.85);
+}
+
+.police-progress-track {
+  margin-top: 7px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+
+.police-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff3b4e, #3b82f6);
+  transition: width 0.08s linear;
+}
+
+.police-hud.evading .police-progress-fill {
+  background: linear-gradient(90deg, #10b981, #6ee7b7);
+}
+
+/* Car Integrity Row inside Driving HUD */
+.drive-health-row {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.drive-health-label {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.drive-health-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.drive-health-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #34d399, #6be5a4);
+  transition: width 0.12s linear, background 0.16s ease;
+}
+
+.drive-health-row.warn .drive-health-fill {
+  background: linear-gradient(90deg, #f59e0b, #fcd34d);
+}
+
+.drive-health-row.danger .drive-health-fill {
+  background: linear-gradient(90deg, #dc2626, #ff6470);
+}
+
+.drive-health-val {
+  min-width: 30px;
+  text-align: right;
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+}
+
+/* Busted / Arrested Modal */
+.busted-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(16, 40, 92, 0.68) 0%,
+    rgba(42, 10, 18, 0.88) 100%
+  );
+  backdrop-filter: blur(10px);
+  z-index: 27;
+}
+
+.busted-card {
+  width: min(460px, 100%);
+  padding: 28px 28px 24px;
+  border-radius: 20px;
+  background: rgba(13, 21, 38, 0.92);
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72), 0 0 42px rgba(239, 68, 68, 0.25);
+  text-align: center;
+}
+
+.busted-eyebrow {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.22em;
+  color: #93c5fd;
+  text-transform: uppercase;
+}
+
+.busted-heading {
+  margin-top: 8px;
+  font-size: 38px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #fff6f7;
+  text-shadow: 0 0 18px rgba(239, 68, 68, 0.55);
+}
+
+.busted-reason {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: rgba(226, 236, 255, 0.88);
+}
+
+.busted-charge {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  font-size: 12px;
+  font-weight: 700;
+  color: #fecaca;
+}
+
+.busted-btn {
+  margin-top: 20px;
+  width: 100%;
+  justify-content: center;
+}
+
 @media (max-width: 720px) {
   .minimap-wrap {
     transform: scale(0.84);

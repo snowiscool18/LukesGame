@@ -12,6 +12,7 @@ import { MinimapRenderer } from './minimap';
 import { AABBCollider, DiscoveryItem, Interactable, ZoneInfo } from './types';
 import { DrivableVehicle } from './vehicles';
 import { getItemSvgIcon, HeldItemRenderer, InventoryManager } from './inventory';
+import { PoliceSystem } from './police';
 
 const WALK_CONTROLS_HTML =
   '<span><kbd>WASD</kbd> Move</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>E</kbd> Interact</span><span><kbd>1-9</kbd> Hotbar</span><span><kbd>F</kbd> Use Item</span><span><kbd>T</kbd> Time</span><span><kbd>H</kbd> Menu</span>';
@@ -35,6 +36,7 @@ export class WorldEngine {
   private readonly player: PlayerController;
   private readonly hotel: HotelBuilder;
   private readonly city: CityBuilder;
+  private readonly police: PoliceSystem;
   private readonly minimap: MinimapRenderer;
   private readonly inventory: InventoryManager;
   private readonly heldItem: HeldItemRenderer;
@@ -70,6 +72,11 @@ export class WorldEngine {
   private knockoutReadyAt = 0;
   private healthDeltaTimeout: number | null = null;
   private sittingHealAccum = 0;
+  private busted = false;
+  private bustedReadyAt = 0;
+  private isJailed = false;
+  private ventCrawling = false;
+  private ventCrawlProgress = 0;
 
   private readonly discoveries: DiscoveryItem[] = [
     { id: 'suite-204', title: 'Wake up in Suite 204', unlocked: false },
@@ -82,6 +89,7 @@ export class WorldEngine {
     { id: 'central-park', title: 'Explore Central Meridian Park Fountain', unlocked: false },
     { id: 'harbor-pier', title: 'Walk out onto Aurelia Harbor Pier', unlocked: false },
     { id: 'rooftop', title: 'Watch the skyline from the Rooftop Lounge', unlocked: false },
+    { id: 'jailbreak', title: 'Escape from the Aurelia Police Jail Cell', unlocked: false },
   ];
 
   // Cached DOM references
@@ -89,6 +97,7 @@ export class WorldEngine {
     eyelid: document.getElementById('eyelid-overlay')!,
     splashOverlay: document.getElementById('splash-overlay')!,
     damageOverlay: document.getElementById('damage-overlay')!,
+    policeOverlay: document.getElementById('police-overlay')!,
     hudTopLeft: document.getElementById('hud-top-left')!,
     hudZone: document.getElementById('hud-zone')!,
     hudFloor: document.getElementById('hud-floor')!,
@@ -99,6 +108,11 @@ export class WorldEngine {
     healthBarFill: document.getElementById('health-bar-fill')!,
     healthValue: document.getElementById('health-value')!,
     healthDelta: document.getElementById('health-delta')!,
+    policeHud: document.getElementById('police-hud')!,
+    policeBeacon: document.getElementById('police-beacon')!,
+    policeStars: document.getElementById('police-stars')!,
+    policeStatus: document.getElementById('police-status')!,
+    policeProgressFill: document.getElementById('police-progress-fill')!,
     minimapWrap: document.getElementById('minimap-wrap')!,
     minimapCanvas: document.getElementById('minimap-canvas') as HTMLCanvasElement,
     zoneBanner: document.getElementById('zone-banner')!,
@@ -120,6 +134,9 @@ export class WorldEngine {
     driveLimitSign: document.getElementById('drive-limit-sign')!,
     driveLimitVal: document.getElementById('drive-limit-val')!,
     driveSpeedBar: document.getElementById('drive-speed-bar')!,
+    driveHealthRow: document.getElementById('drive-health-row')!,
+    driveHealthFill: document.getElementById('drive-health-fill')!,
+    driveHealthVal: document.getElementById('drive-health-val')!,
     clawHud: document.getElementById('claw-hud')!,
     clawCamBadge: document.getElementById('claw-cam-badge')!,
     clawStatusDot: document.getElementById('claw-status-dot')!,
@@ -147,6 +164,10 @@ export class WorldEngine {
     knockoutOverlay: document.getElementById('knockout-overlay')!,
     knockoutReason: document.getElementById('knockout-reason')!,
     btnRecover: document.getElementById('btn-recover') as HTMLButtonElement,
+    bustedOverlay: document.getElementById('busted-overlay')!,
+    bustedReason: document.getElementById('busted-reason')!,
+    bustedCharge: document.getElementById('busted-charge')!,
+    btnEnterJail: document.getElementById('btn-enter-jail') as HTMLButtonElement,
     discoveryList: document.getElementById('discovery-list')!,
     btnWakeUp: document.getElementById('btn-wake-up')!,
     btnLookBed: document.getElementById('btn-look-bed')!,
@@ -266,8 +287,9 @@ export class WorldEngine {
         );
       },
       onGiveItem: (itemId) => this.giveHotbarItem(itemId),
+      onStartVentCrawl: () => this.startVentCrawl(),
       onPlayerHitByCar: (damage, vehicleName, knockback, intensity) => {
-        if (!this.started || this.paused || this.knockedOut || this.hurtCooldown > 0) return;
+        if (!this.started || this.paused || this.knockedOut || this.busted || this.hurtCooldown > 0) return;
         this.player.applyKnockback(knockback.x, knockback.y, knockback.z);
         this.player.triggerCameraHit(intensity, knockback.x >= 0 ? 1 : -1);
         this.sound.playCarHit(intensity);
@@ -279,6 +301,50 @@ export class WorldEngine {
         );
       },
     });
+
+    this.police = new PoliceSystem(
+      this.scene,
+      this.sound,
+      this.city.buildingFootprints,
+      {
+        onPursuitStarted: (_stars, mph, limitMph, roadName) => {
+          this.showToast(
+            'AURELIA PD • WANTED ★',
+            `Clocked at ${mph} MPH in a ${limitMph} MPH zone on ${roadName}! Cruisers are intercepting — lose sight >64m or get sent to jail!`
+          );
+        },
+        onWantedEscalated: () => {
+          this.showToast(
+            'AURELIA PD • WANTED ★★',
+            'Backup unit dispatched! Cruisers are clearing to PIT-ram your car!'
+          );
+        },
+        onPoliceRam: (carDamage, intensity, carIntegrity, rollDir) => {
+          this.sound.playPoliceRam(intensity);
+          this.player.triggerCameraHit(Math.min(1, intensity * 0.9), rollDir);
+          const whiplash = Math.max(4, Math.min(8, Math.round(carDamage * 0.25)));
+          if (this.health > 10) {
+            this.health = Math.max(10, this.health - whiplash);
+            this.damageFlash = Math.min(0.85, this.damageFlash + 0.32);
+            this.showHealthDelta(-whiplash);
+            this.updateHealthHud();
+          }
+          if (carIntegrity > 0 && carIntegrity <= 35) {
+            this.showToast(
+              'CAR CRITICAL!',
+              `Cruiser rammed you (-${carDamage}% car integrity). Engine smoking!`
+            );
+          }
+        },
+        onPursuitEvaded: () => {
+          this.sound.playDiscovery();
+          this.showToast('ESCAPED PURSUIT!', 'You lost Aurelia PD! Stay near the posted speed limits.');
+        },
+        onBusted: (reason, peakMph, limitMph) => {
+          this.triggerBusted(reason, peakMph, limitMph);
+        },
+      }
+    );
 
     this.allColliders = [...this.hotel.colliders, ...this.city.colliders];
     this.allInteractables = [...this.hotel.interactables, ...this.city.interactables];
@@ -359,7 +425,14 @@ export class WorldEngine {
         this.exitVehicle();
       }
       this.knockedOut = false;
+      this.busted = false;
+      this.isJailed = false;
+      this.ventCrawling = false;
+      this.police.reset(false);
       this.dom.knockoutOverlay.classList.add('hidden');
+      this.dom.bustedOverlay.classList.add('hidden');
+      this.dom.policeHud.classList.add('hidden');
+      this.dom.policeOverlay.style.opacity = '0';
       this.health = this.maxHealth;
       this.damageFlash = 0;
       this.hurtCooldown = 0;
@@ -374,6 +447,10 @@ export class WorldEngine {
 
     this.dom.btnRecover.addEventListener('click', () => {
       this.recoverFromKnockout();
+    });
+
+    this.dom.btnEnterJail.addEventListener('click', () => {
+      this.enterJailCell();
     });
 
     this.dom.btnToggleAudio.addEventListener('click', () => {
@@ -415,7 +492,7 @@ export class WorldEngine {
     window.addEventListener(
       'wheel',
       (e) => {
-        if (!this.started || this.paused || this.knockedOut || this.playingClaw || this.ridingSlide || this.activeVehicle) {
+        if (!this.started || this.paused || this.knockedOut || this.busted || this.ventCrawling || this.playingClaw || this.ridingSlide || this.activeVehicle) {
           return;
         }
         if (this.player.mode !== 'walking' && this.player.mode !== 'sitting') return;
@@ -427,7 +504,7 @@ export class WorldEngine {
 
     // Right-click uses active hotbar item (drink/eat/read/squeeze/admire)
     this.canvas.addEventListener('contextmenu', (e) => {
-      if (this.started && !this.paused && !this.knockedOut && !this.playingClaw && !this.ridingSlide && !this.activeVehicle) {
+      if (this.started && !this.paused && !this.knockedOut && !this.busted && !this.ventCrawling && !this.playingClaw && !this.ridingSlide && !this.activeVehicle) {
         if (this.player.mode === 'walking' || this.player.mode === 'sitting') {
           e.preventDefault();
           this.sound.unlock();
@@ -442,6 +519,17 @@ export class WorldEngine {
         if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'Enter') {
           e.preventDefault();
           this.beginFromTitle(true);
+        }
+        return;
+      }
+
+      if (this.busted) {
+        if (
+          (e.code === 'Space' || e.code === 'Enter') &&
+          this.elapsed >= this.bustedReadyAt
+        ) {
+          e.preventDefault();
+          this.enterJailCell();
         }
         return;
       }
@@ -753,18 +841,99 @@ export class WorldEngine {
     this.dom.toastBanner.classList.add('hidden');
   }
 
+  private triggerBusted(reason: string, peakMph: number, limitMph: number): void {
+    if (this.busted || this.knockedOut) return;
+    if (this.ridingSlide) this.exitWaterslide();
+    if (this.playingClaw) this.exitClawMachine();
+    if (this.activeVehicle) {
+      const arrestedCar = this.activeVehicle;
+      this.exitVehicle();
+      // Gently clear arrested vehicle off main road lane onto a safe curb spot near the precinct
+      arrestedCar.group.position.set(
+        arrestedCar.id === 'parked-police-12' ? -46.5 : -58.5,
+        -0.12,
+        94.85
+      );
+      arrestedCar.heading = Math.PI / 2;
+      arrestedCar.group.rotation.y = arrestedCar.heading;
+      this.city.parkVehicle(arrestedCar);
+    }
+
+    this.busted = true;
+    this.bustedReadyAt = this.elapsed + 0.85;
+    this.police.reset(true);
+    this.player.clearKeys();
+    this.player.exitPointerLock();
+    this.sound.playJailSlam();
+
+    this.dom.bustedReason.textContent = reason;
+    this.dom.bustedCharge.textContent =
+      `Citation: Excessive Speeding • Peak ${Math.max(limitMph + 7, Math.round(peakMph))} MPH in a ${limitMph} MPH zone`;
+    this.dom.bustedOverlay.classList.remove('hidden');
+    this.dom.policeHud.classList.add('hidden');
+    this.dom.policeOverlay.style.opacity = '0';
+    this.dom.interactPrompt.classList.add('hidden');
+    this.dom.toastBanner.classList.add('hidden');
+  }
+
+  private enterJailCell(): void {
+    if (!this.busted) return;
+    this.busted = false;
+    this.isJailed = true;
+    this.ventCrawling = false;
+    this.health = this.maxHealth;
+    this.hurtCooldown = 0;
+    this.damageFlash = 0;
+    this.sittingHealAccum = 0;
+    this.updateHealthHud();
+    this.police.reset(false);
+    this.city.precinct.resetForArrest();
+
+    this.dom.bustedOverlay.classList.add('hidden');
+    this.dom.policeHud.classList.add('hidden');
+    this.dom.policeOverlay.style.opacity = '0';
+    this.dom.damageOverlay.style.opacity = '0';
+    this.dom.eyelid.classList.remove('awake');
+    this.player.teleportTo(this.city.precinct.cellSpawnPos, this.city.precinct.cellSpawnYaw, -0.04);
+    this.sound.playJailSlam();
+    setTimeout(() => this.dom.eyelid.classList.add('awake'), 350);
+
+    this.showToast(
+      'Aurelia PD — Holding Cell #1',
+      "You're locked up! Search under the bunk pillow or behind the sink to find a way to escape!"
+    );
+  }
+
+  private startVentCrawl(): void {
+    if (this.ventCrawling) return;
+    this.ventCrawling = true;
+    this.ventCrawlProgress = 0;
+    this.player.enterVentCrawl();
+    this.sound.playVentCrawl();
+    this.dom.interactPrompt.classList.add('hidden');
+    this.dom.crosshair.classList.add('hidden');
+    this.showToast('Air Vent', 'Crawling through the sheet-metal duct toward the alley...');
+  }
+
   private recoverFromKnockout(): void {
     if (!this.knockedOut) return;
     if (this.ridingSlide) this.exitWaterslide();
     if (this.playingClaw) this.exitClawMachine();
     if (this.activeVehicle) this.exitVehicle();
     this.knockedOut = false;
+    this.busted = false;
+    this.isJailed = false;
+    this.ventCrawling = false;
+    this.police.reset(false);
     this.health = this.maxHealth;
     this.hurtCooldown = 0;
     this.damageFlash = 0;
     this.sittingHealAccum = 0;
     this.updateHealthHud();
     this.dom.knockoutOverlay.classList.add('hidden');
+    this.dom.bustedOverlay.classList.add('hidden');
+    this.dom.policeHud.classList.add('hidden');
+    this.dom.policeOverlay.style.opacity = '0';
     this.dom.damageOverlay.style.opacity = '0';
     this.dom.eyelid.classList.remove('awake');
     this.player.placeInBed();
@@ -908,6 +1077,28 @@ export class WorldEngine {
       };
     }
 
+    // Inside Aurelia Police Precinct & Holding Cell #1
+    if (this.city.precinct.isInsideCell1(pos)) {
+      return {
+        id: 'jail-cell-1',
+        name: 'Holding Cell #1',
+        kicker: 'AURELIA POLICE PRECINCT • LOCKUP',
+        subtitle: 'Check under the pillow or behind the sink for an escape tool!',
+        floorLabel: 'Cell Block A',
+        indoor: true,
+      };
+    }
+    if (this.city.precinct.isInsidePrecinct(pos)) {
+      return {
+        id: 'police-precinct',
+        name: 'Aurelia Police Precinct',
+        kicker: 'MIDTOWN BLVD • PRECINCT 1',
+        subtitle: 'Booking lobby, guard desk & Cell Block A holding cells',
+        floorLabel: 'Inside Precinct',
+        indoor: true,
+      };
+    }
+
     // Inside any of Aurelia's 8 walk-in downtown shops!
     const shopZone = this.city.shops.detectShopZone(pos);
     if (shopZone) {
@@ -1032,6 +1223,7 @@ export class WorldEngine {
     this.activeInteractable = null;
     this.city.takeControlOfVehicle(v);
     this.player.enterDriving();
+    this.police.onVehicleEntered();
     this.sound.playCarDoor(true);
     this.unlockDiscovery('drive-car');
 
@@ -1390,7 +1582,15 @@ export class WorldEngine {
         (this.player.isKeyDown('ShiftLeft') || this.player.isKeyDown('ShiftRight'));
 
       if (!this.paused) {
-        this.city.updateDrivenVehicle(v, { throttle, steer, brake, boost }, dt, this.allColliders);
+        const res = this.city.updateDrivenVehicle(
+          v,
+          { throttle, steer, brake, boost },
+          dt,
+          this.allColliders
+        );
+        if (res.impactSpeed > 9.5) {
+          this.police.notifyPlayerCarCrash(res.impactSpeed);
+        }
       }
 
       this.player.position.copy(v.group.position);
@@ -1577,13 +1777,41 @@ export class WorldEngine {
       this.sky.zenithColor,
       this.sky.nightFactor
     );
+    // Vent crawl escape animation through the west-wall air duct
+    if (this.ventCrawling && !this.paused) {
+      this.ventCrawlProgress = Math.min(1, this.ventCrawlProgress + dt / 1.3);
+      const t = this.ventCrawlProgress;
+      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      this.camera.position.lerpVectors(
+        this.city.precinct.ventCrawlStart,
+        this.city.precinct.ventCrawlEnd,
+        ease
+      );
+      this.camera.position.y += Math.sin(t * Math.PI * 6) * 0.055;
+      this.camera.rotation.order = 'YXZ';
+      this.camera.rotation.y = Math.PI / 2; // look west down the duct
+      this.camera.rotation.x = -0.06;
+      this.camera.rotation.z = Math.sin(t * Math.PI * 6) * 0.03;
+      this.player.position.copy(this.camera.position);
+
+      if (this.ventCrawlProgress >= 1) {
+        this.ventCrawling = false;
+        this.player.exitVentCrawl(
+          this.city.precinct.alleyExitPos,
+          this.city.precinct.alleyExitYaw
+        );
+        this.dom.crosshair.classList.remove('hidden');
+      }
+    }
+
     this.city.update(
       dt,
       this.elapsed,
       this.player.position,
       this.sky.nightFactor,
       driving,
-      this.playingClaw
+      this.playingClaw,
+      this.isJailed
     );
     this.city.updateWater(
       this.elapsed,
@@ -1602,6 +1830,84 @@ export class WorldEngine {
       distFountain,
       this.hotel.elevatorMoving
     );
+
+    // Police speeding detection, pursuit AI, ramming & arrest updates
+    if (this.started && !this.knockedOut) {
+      this.police.update(
+        dt,
+        this.elapsed,
+        this.player.position,
+        this.activeVehicle ? this.activeVehicle.heading : this.player.yaw + Math.PI,
+        this.activeVehicle,
+        driving,
+        zone.indoor,
+        this.paused,
+        this.busted
+      );
+    }
+
+    // Celebrate jailbreak the moment player exits Aurelia Police Precinct after being jailed!
+    if (
+      this.isJailed &&
+      !this.ventCrawling &&
+      !this.city.precinct.isInsidePrecinct(this.player.position)
+    ) {
+      this.isJailed = false;
+      this.police.grantEscapeGrace(6.0);
+      this.sound.playJailbreakFanfare();
+      this.unlockDiscovery('jailbreak');
+      this.showZoneBanner({
+        id: 'jailbreak-escape',
+        name: 'JAILBREAK!',
+        kicker: 'AURELIA CITY • ESCAPED CUSTODY',
+        subtitle: 'You broke out of Holding Cell #1 — stay under the speed limit!',
+        floorLabel: 'Free',
+        indoor: false,
+      });
+      this.showToast(
+        'FREEDOM!',
+        'You escaped Aurelia Police Precinct! Watch the speed limit signs on your way back.'
+      );
+    }
+
+    // Sync Wanted HUD, red/blue strobe vignette & driving car integrity bar
+    const pState = this.police.getHudState();
+    const showPoliceHud =
+      this.started && !this.paused && !this.busted && !this.knockedOut && (pState.phase === 'chasing' || pState.phase === 'evading');
+    this.dom.policeHud.classList.toggle('hidden', !showPoliceHud);
+    if (showPoliceHud) {
+      this.dom.policeHud.classList.toggle('evading', pState.phase === 'evading');
+      this.dom.policeStars.textContent =
+        pState.stars === 2 ? 'WANTED ★★' : 'WANTED ★';
+      this.dom.policeStatus.textContent = pState.statusText;
+      const pct =
+        pState.phase === 'evading'
+          ? Math.round(pState.evadeProgress * 100)
+          : Math.round(pState.arrestProgress * 100);
+      this.dom.policeProgressFill.style.width = `${pct}%`;
+
+      if (pState.phase === 'chasing') {
+        const proximity = THREE.MathUtils.clamp(1 - pState.nearestDist / 48, 0.14, 0.65);
+        const redPhase = Math.sin(this.elapsed * 14) > 0;
+        this.dom.policeOverlay.style.background = redPhase
+          ? 'radial-gradient(ellipse 76% 68% at 50% 50%, transparent 45%, rgba(220, 38, 58, 0.42) 85%, rgba(165, 16, 36, 0.62) 100%)'
+          : 'radial-gradient(ellipse 76% 68% at 50% 50%, transparent 45%, rgba(37, 99, 235, 0.42) 85%, rgba(23, 64, 175, 0.62) 100%)';
+        this.dom.policeOverlay.style.opacity = proximity.toFixed(3);
+      } else {
+        this.dom.policeOverlay.style.opacity = '0';
+      }
+    } else {
+      this.dom.policeOverlay.style.opacity = '0';
+    }
+
+    const showCarHealth = driving && (showPoliceHud || pState.carIntegrity < 100);
+    this.dom.driveHealthRow.classList.toggle('hidden', !showCarHealth);
+    if (showCarHealth) {
+      this.dom.driveHealthFill.style.width = `${Math.max(0, pState.carIntegrity)}%`;
+      this.dom.driveHealthVal.textContent = `${Math.max(0, pState.carIntegrity)}%`;
+      this.dom.driveHealthRow.classList.toggle('warn', pState.carIntegrity <= 60 && pState.carIntegrity > 30);
+      this.dom.driveHealthRow.classList.toggle('danger', pState.carIntegrity <= 30);
+    }
 
     if (
       this.started &&
@@ -1648,7 +1954,10 @@ export class WorldEngine {
           this.player.position.x,
           this.player.position.z,
           this.player.yaw,
-          this.city.getVehiclePositions()
+          [
+            ...this.city.getVehiclePositions(),
+            ...this.police.getMinimapVehicles(this.elapsed),
+          ]
         );
       }
     }

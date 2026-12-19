@@ -103,14 +103,34 @@ export class MinimapRenderer {
     ctx.lineWidth = 1.5;
     ctx.strokeRect(toScreenX(-16), toScreenY(-16), 32 * scale, 26 * scale);
 
-    // Moving vehicles as subtle dots
+    // Aurelia Police Precinct 1 (navy + light-blue badge)
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(toScreenX(-61), toScreenY(102), 18 * scale, 22 * scale);
+    ctx.strokeStyle = '#93c5fd';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(toScreenX(-61), toScreenY(102), 18 * scale, 22 * scale);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 8px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('PD', toScreenX(-52), toScreenY(113));
+
+    // Moving vehicles & flashing police cruisers
     for (let i = 0; i < vehicles.length; i++) {
       const v = vehicles[i];
       const vx = toScreenX(v.x);
       const vy = toScreenY(v.z);
       if (Math.abs(vx) > w / 2 + 4 || Math.abs(vy) > h / 2 + 4) continue;
-      ctx.fillStyle = v.color;
-      ctx.fillRect(vx - 1.5, vy - 1.5, 3, 3);
+      if (v.isPolice) {
+        ctx.fillStyle = v.color;
+        ctx.fillRect(vx - 3, vy - 3, 6, 6);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(vx - 3, vy - 3, 6, 6);
+      } else {
+        ctx.fillStyle = v.color;
+        ctx.fillRect(vx - 1.5, vy - 1.5, 3, 3);
+      }
     }
 
     // Player facing vision cone (matches forward = (-sin(yaw), -cos(yaw)))

@@ -8,7 +8,15 @@ import {
 } from './textures';
 
 export type VehicleKind = 'sports' | 'sedan' | 'pickup' | 'box_truck' | 'bus';
-export type VehicleState = 'traffic' | 'parked' | 'driven';
+export type VehicleState = 'traffic' | 'parked' | 'driven' | 'police_chase';
+
+export interface PoliceLightbarHandles {
+  redMat: THREE.MeshBasicMaterial;
+  blueMat: THREE.MeshBasicMaterial;
+  whiteMat: THREE.MeshBasicMaterial;
+  redSprite: THREE.Sprite;
+  blueSprite: THREE.Sprite;
+}
 
 export interface DrivableVehicle {
   id: string;
@@ -16,6 +24,8 @@ export interface DrivableVehicle {
   kind: VehicleKind;
   color: string;
   isTaxi?: boolean;
+  isPolice?: boolean;
+  policeLightbar?: PoliceLightbarHandles;
   cargoLabel?: string;
   state: VehicleState;
   group: THREE.Group;
@@ -79,6 +89,9 @@ let cachedTaxiStripeTex: THREE.CanvasTexture | null = null;
 let cachedPlateTex: THREE.CanvasTexture | null = null;
 let cachedBusDestTex: THREE.CanvasTexture | null = null;
 let cachedBusSideTex: THREE.CanvasTexture | null = null;
+let cachedPoliceDoorTex: THREE.CanvasTexture | null = null;
+let cachedPoliceRearTex: THREE.CanvasTexture | null = null;
+let cachedPolicePlateTex: THREE.CanvasTexture | null = null;
 const cachedBoxSideTex = new Map<string, THREE.CanvasTexture>();
 
 /** Glowing cockpit instrument cluster: tachometer, speedometer, gear readout & mini nav screen */
@@ -365,6 +378,112 @@ function createLicensePlateTexture(): THREE.CanvasTexture {
   return cachedPlateTex;
 }
 
+function createPoliceDoorTexture(): THREE.CanvasTexture {
+  if (cachedPoliceDoorTex) return cachedPoliceDoorTex;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 192;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#f2f5fa';
+  ctx.fillRect(0, 0, 512, 192);
+
+  // Navy & gold double door stripe
+  ctx.fillStyle = '#12264a';
+  ctx.fillRect(0, 128, 512, 24);
+  ctx.fillStyle = '#e0b44b';
+  ctx.fillRect(0, 122, 512, 6);
+  ctx.fillRect(0, 152, 512, 5);
+
+  // Gold shield star badge
+  ctx.save();
+  ctx.translate(88, 70);
+  ctx.fillStyle = '#12264a';
+  ctx.beginPath();
+  ctx.moveTo(0, -40);
+  ctx.lineTo(32, -26);
+  ctx.lineTo(28, 12);
+  ctx.lineTo(0, 40);
+  ctx.lineTo(-28, 12);
+  ctx.lineTo(-32, -26);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#e8bf55';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  ctx.fillStyle = '#f3cc62';
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = (i * Math.PI) / 5 - Math.PI / 2;
+    const rad = i % 2 === 0 ? 18 : 8;
+    if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Typography
+  ctx.fillStyle = '#0f2140';
+  ctx.font = '900 44px "Arial Black", "Helvetica Neue", Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('AURELIA PD', 140, 62);
+
+  ctx.fillStyle = '#254273';
+  ctx.font = '800 22px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText('POLICE  •  UNIT 12  •  911', 142, 102);
+
+  cachedPoliceDoorTex = new THREE.CanvasTexture(c);
+  cachedPoliceDoorTex.colorSpace = THREE.SRGBColorSpace;
+  cachedPoliceDoorTex.anisotropy = 4;
+  return cachedPoliceDoorTex;
+}
+
+function createPoliceRearTexture(): THREE.CanvasTexture {
+  if (cachedPoliceRearTex) return cachedPoliceRearTex;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 96;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#121620';
+  ctx.fillRect(0, 0, 512, 96);
+  ctx.fillStyle = '#e0b44b';
+  ctx.fillRect(0, 8, 512, 5);
+  ctx.fillRect(0, 83, 512, 5);
+  ctx.fillStyle = '#f4f7fc';
+  ctx.font = '900 54px "Arial Black", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('POLICE', 256, 49);
+  cachedPoliceRearTex = new THREE.CanvasTexture(c);
+  cachedPoliceRearTex.colorSpace = THREE.SRGBColorSpace;
+  return cachedPoliceRearTex;
+}
+
+function createPolicePlateTexture(): THREE.CanvasTexture {
+  if (cachedPolicePlateTex) return cachedPolicePlateTex;
+  const c = document.createElement('canvas');
+  c.width = 160;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#eef3fa';
+  ctx.fillRect(0, 0, 160, 64);
+  ctx.fillStyle = '#102752';
+  ctx.fillRect(0, 0, 160, 18);
+  ctx.fillStyle = '#f0c26b';
+  ctx.font = '700 10px -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('AURELIA PD', 80, 13);
+  ctx.fillStyle = '#0f203d';
+  ctx.font = '900 28px monospace';
+  ctx.fillText('PD 911', 80, 46);
+  cachedPolicePlateTex = new THREE.CanvasTexture(c);
+  cachedPolicePlateTex.colorSpace = THREE.SRGBColorSpace;
+  return cachedPolicePlateTex;
+}
+
 export interface VehicleSpec {
   width: number;
   length: number;
@@ -555,17 +674,19 @@ export interface BuiltVehicleMesh {
   taillightMats: THREE.MeshBasicMaterial[];
   headlightBeamMat: THREE.MeshBasicMaterial;
   headlightSprites: THREE.Sprite[];
+  policeLightbar?: PoliceLightbarHandles;
 }
 
 export interface VehicleBuildOptions {
   isTaxi?: boolean;
+  isPolice?: boolean;
   cargoLabel?: string;
 }
 
 /**
  * Builds one of 5 unmistakably distinct drivable 3D vehicles:
  * - 'sports': Apex GT Supercar (low wedge, side intakes, GT wing, quad exhaust, red calipers)
- * - 'sedan': Meridian 4-Door Luxury Sedan (optional Yellow Cab livery + beacon)
+ * - 'sedan': Meridian 4-Door Luxury Sedan (optional Yellow Cab livery + beacon, or Aurelia PD Police Interceptor)
  * - 'pickup': Titan 4x4 Lifted Crew-Cab Pickup (bullbar, fender flares, open bed, rollbar, spotlights, cargo)
  * - 'box_truck': Aurelia Commercial Cab-Over Box Truck (fuel tank, dual mirrors, branded cargo box, shutter door)
  * - 'bus': Aurelia Metro City Transit Bus (two-tone livery, LED route marquee, rooftop HVAC pods, grab poles)
@@ -588,6 +709,7 @@ export function createDrivableVehicleMesh(
   const wheelMeshes: THREE.Mesh[] = [];
   const taillightMats: THREE.MeshBasicMaterial[] = [];
   const headlightSprites: THREE.Sprite[] = [];
+  let policeLightbar: PoliceLightbarHandles | undefined;
 
   const bodyMat = new THREE.MeshPhysicalMaterial({
     color: bodyHex,
@@ -1409,7 +1531,17 @@ export function createDrivableVehicleMesh(
       bodyPivot.add(bumper);
     }
   } else {
-    // === 5. MERIDIAN LUXURY 4-DOOR SEDAN (+ OPTIONAL YELLOW CAB LIVERY) ===
+    // === 5. MERIDIAN LUXURY 4-DOOR SEDAN (+ YELLOW CAB OR AURELIA PD INTERCEPTOR LIVERY) ===
+    const isPolice = !!opts?.isPolice;
+    if (isPolice) {
+      wheelDarkAlloy = true;
+    }
+    const doorBodyMat = isPolice ? whitePaintMat : bodyMat;
+    const roofBodyMat = isPolice ? whitePaintMat : bodyMat;
+    const activePlateMat = isPolice
+      ? new THREE.MeshBasicMaterial({ map: createPolicePlateTexture() })
+      : plateMat;
+
     const hoodTopY = 0.9;
     const cabinFloorY = 0.36;
     const roofY = spec.roofY; // 1.54
@@ -1436,8 +1568,9 @@ export function createDrivableVehicleMesh(
 
     const sideLen = len - 2.48;
     const taxiStripeMat = opts?.isTaxi ? new THREE.MeshBasicMaterial({ map: createTaxiStripeTexture() }) : null;
+    const policeDoorMat = isPolice ? new THREE.MeshBasicMaterial({ map: createPoliceDoorTexture() }) : null;
     for (const side of [-1, 1]) {
-      const door = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.56, sideLen, 3, 0.04), bodyMat);
+      const door = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.56, sideLen, 3, 0.04), doorBodyMat);
       door.position.set(side * (w / 2 - 0.07), 0.64, -0.14);
       door.castShadow = true;
       bodyPivot.add(door);
@@ -1454,6 +1587,13 @@ export function createDrivableVehicleMesh(
         bodyPivot.add(stripe);
       }
 
+      if (policeDoorMat) {
+        const decal = new THREE.Mesh(new THREE.PlaneGeometry(sideLen - 0.12, 0.46), policeDoorMat);
+        decal.position.set(side * (w / 2 + 0.008), 0.64, -0.14);
+        decal.rotation.y = side === 1 ? Math.PI / 2 : -Math.PI / 2;
+        bodyPivot.add(decal);
+      }
+
       const handle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.045, 0.22), chromeMat);
       handle.position.set(side * (w / 2 + 0.005), 0.8, -0.18);
       bodyPivot.add(handle);
@@ -1461,7 +1601,7 @@ export function createDrivableVehicleMesh(
       const mirrorArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.08), trimMat);
       mirrorArm.position.set(side * (w / 2 + 0.04), 0.96, 0.54);
       bodyPivot.add(mirrorArm);
-      const mirrorCap = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.1, 0.14, 2, 0.03), bodyMat);
+      const mirrorCap = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.1, 0.14, 2, 0.03), isPolice ? trimMat : bodyMat);
       mirrorCap.position.set(side * (w / 2 + 0.12), 0.99, 0.54);
       bodyPivot.add(mirrorCap);
     }
@@ -1473,7 +1613,7 @@ export function createDrivableVehicleMesh(
       addPillar(new THREE.Vector3(side * wx, hoodTopY - 0.02, -0.22), new THREE.Vector3(side * tx, roofY - 0.03, -0.24), 0.062);
       addPillar(new THREE.Vector3(side * wx, hoodTopY - 0.02, rearBaseZ), new THREE.Vector3(side * tx, roofY - 0.03, rearTopZ), 0.082);
     }
-    const roof = new THREE.Mesh(new RoundedBoxGeometry(w * 0.84, 0.085, roofLen, 4, 0.035), bodyMat);
+    const roof = new THREE.Mesh(new RoundedBoxGeometry(w * 0.84, 0.085, roofLen, 4, 0.035), roofBodyMat);
     roof.position.set(0, roofY, roofZ);
     roof.castShadow = true;
     bodyPivot.add(roof);
@@ -1542,7 +1682,7 @@ export function createDrivableVehicleMesh(
     bodyPivot.add(rBack);
 
     // Chrome slatted grille, twin exhaust pipes, bumpers & plates
-    const grille = new THREE.Mesh(new RoundedBoxGeometry(w * 0.46, 0.22, 0.08, 2, 0.02), chromeMat);
+    const grille = new THREE.Mesh(new RoundedBoxGeometry(w * 0.46, 0.22, 0.08, 2, 0.02), isPolice ? darkSteelMat : chromeMat);
     grille.position.set(0, 0.58, len / 2 + 0.01);
     bodyPivot.add(grille);
     for (const ex of [-0.52, 0.52]) {
@@ -1552,14 +1692,17 @@ export function createDrivableVehicleMesh(
       bodyPivot.add(pipe);
     }
     for (const bz of [-len / 2 - 0.02, len / 2 + 0.02]) {
-      const bumper = new THREE.Mesh(new RoundedBoxGeometry(w + 0.05, 0.16, 0.14, 2, 0.04), chromeMat);
+      const bumper = new THREE.Mesh(
+        new RoundedBoxGeometry(w + 0.05, 0.16, 0.14, 2, 0.04),
+        isPolice ? trimMat : chromeMat
+      );
       bumper.position.set(0, 0.42, bz);
       bodyPivot.add(bumper);
     }
-    const plateF = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.16), plateMat);
+    const plateF = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.16), activePlateMat);
     plateF.position.set(0, 0.42, len / 2 + 0.095);
     bodyPivot.add(plateF);
-    const plateR = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.16), plateMat);
+    const plateR = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.16), activePlateMat);
     plateR.position.set(0, 0.58, -len / 2 - 0.012);
     plateR.rotation.y = Math.PI;
     bodyPivot.add(plateR);
@@ -1569,6 +1712,123 @@ export function createDrivableVehicleMesh(
       const signBox = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.22, 0.28, 2, 0.04), tMat);
       signBox.position.set(0, roofY + 0.14, roofZ + 0.08);
       bodyPivot.add(signBox);
+    }
+
+    if (isPolice) {
+      // Rear trunk "POLICE" banner
+      const rearBanner = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.18, 0.2),
+        new THREE.MeshBasicMaterial({ map: createPoliceRearTexture() })
+      );
+      rearBanner.position.set(0, 0.78, -len / 2 - 0.008);
+      rearBanner.rotation.y = Math.PI;
+      bodyPivot.add(rearBanner);
+
+      // Heavy matte-black front push-bumper ram bar
+      const pushZ = len / 2 + 0.16;
+      for (const ux of [-0.46, 0.46]) {
+        const upright = new THREE.Mesh(new RoundedBoxGeometry(0.085, 0.62, 0.1, 2, 0.02), darkSteelMat);
+        upright.position.set(ux, 0.56, pushZ);
+        upright.castShadow = true;
+        bodyPivot.add(upright);
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.18), darkSteelMat);
+        strut.position.set(ux, 0.42, pushZ - 0.08);
+        bodyPivot.add(strut);
+      }
+      for (const cy of [0.46, 0.76]) {
+        const crossbar = new THREE.Mesh(new RoundedBoxGeometry(1.06, 0.075, 0.08, 2, 0.015), darkSteelMat);
+        crossbar.position.set(0, cy, pushZ + 0.015);
+        bodyPivot.add(crossbar);
+      }
+
+      // Interior rear prisoner partition cage behind front seats
+      const cageZ = -0.36;
+      const cageBottom = new THREE.Mesh(new THREE.BoxGeometry(w * 0.74, 0.28, 0.03), darkSteelMat);
+      cageBottom.position.set(0, 0.74, cageZ);
+      bodyPivot.add(cageBottom);
+      const cageTop = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 0.04, 0.03), darkSteelMat);
+      cageTop.position.set(0, 1.38, cageZ);
+      bodyPivot.add(cageTop);
+      for (let gx = -0.62; gx <= 0.62; gx += 0.155) {
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.56, 6), darkSteelMat);
+        bar.position.set(gx, 1.12, cageZ);
+        bodyPivot.add(bar);
+      }
+
+      // Driver-side A-pillar search spotlight
+      const spotArm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.22, 6), darkSteelMat);
+      spotArm.rotation.z = Math.PI / 2;
+      spotArm.position.set(w * 0.49, 1.06, 0.86);
+      bodyPivot.add(spotArm);
+      const spotCan = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.065, 0.13, 10), trimMat);
+      spotCan.rotation.x = Math.PI / 2;
+      spotCan.position.set(w * 0.57, 1.07, 0.9);
+      bodyPivot.add(spotCan);
+      const spotLens = new THREE.Mesh(new THREE.CircleGeometry(0.066, 10), headMat);
+      spotLens.position.set(w * 0.57, 1.07, 0.968);
+      bodyPivot.add(spotLens);
+
+      // Rear trunk whip antenna
+      const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.01, 0.72, 6), darkSteelMat);
+      antenna.position.set(-0.56, 1.24, -1.78);
+      antenna.rotation.x = -0.1;
+      bodyPivot.add(antenna);
+
+      // Aerodynamic roof LED lightbar with red/white/blue blocks & glow sprites
+      const lbY = roofY + 0.11;
+      const lbZ = roofZ + 0.1;
+      const lbMount = new THREE.Mesh(new RoundedBoxGeometry(1.16, 0.045, 0.28, 2, 0.015), darkSteelMat);
+      lbMount.position.set(0, lbY - 0.045, lbZ);
+      bodyPivot.add(lbMount);
+      for (const mx of [-0.42, 0.42]) {
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.18), trimMat);
+        foot.position.set(mx, roofY + 0.05, lbZ);
+        bodyPivot.add(foot);
+      }
+
+      const redMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 0.12, 0.18) });
+      const blueMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.12, 0.36, 1.55) });
+      const whiteMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 1.0, 1.05) });
+
+      const redBlock = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.095, 0.24, 2, 0.02), redMat);
+      redBlock.position.set(-0.34, lbY + 0.01, lbZ);
+      bodyPivot.add(redBlock);
+      const whiteBlock = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.09, 0.22, 2, 0.018), whiteMat);
+      whiteBlock.position.set(0, lbY + 0.01, lbZ);
+      bodyPivot.add(whiteBlock);
+      const blueBlock = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.095, 0.24, 2, 0.02), blueMat);
+      blueBlock.position.set(0.34, lbY + 0.01, lbZ);
+      bodyPivot.add(blueBlock);
+
+      const redSprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: glowTex,
+          color: '#ff283c',
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          opacity: 0.08,
+          depthWrite: false,
+        })
+      );
+      redSprite.position.set(-0.38, lbY + 0.04, lbZ);
+      redSprite.scale.set(2.3, 2.3, 1);
+      bodyPivot.add(redSprite);
+
+      const blueSprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: glowTex,
+          color: '#2e7dff',
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          opacity: 0.08,
+          depthWrite: false,
+        })
+      );
+      blueSprite.position.set(0.38, lbY + 0.04, lbZ);
+      blueSprite.scale.set(2.3, 2.3, 1);
+      bodyPivot.add(blueSprite);
+
+      policeLightbar = { redMat, blueMat, whiteMat, redSprite, blueSprite };
     }
   }
 
@@ -1673,5 +1933,6 @@ export function createDrivableVehicleMesh(
     taillightMats,
     headlightBeamMat,
     headlightSprites,
+    policeLightbar,
   };
 }

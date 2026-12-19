@@ -18,6 +18,9 @@
       <!-- Crimson damage & low-health vignette overlay -->
       <div id="damage-overlay" class="damage-overlay"></div>
 
+      <!-- Police red/blue pursuit strobe vignette overlay -->
+      <div id="police-overlay" class="police-overlay"></div>
+
       <!-- Top-left Zone & Clock HUD -->
       <div id="hud-top-left" class="hud-panel hud-top-left hidden">
         <div class="zone-row">
@@ -31,9 +34,9 @@
           <span class="zone-divider">•</span>
           <span id="hud-period">Morning</span>
           <span class="zone-divider">•</span>
-          <span id="hud-discoveries">Discovered 1 / 10</span>
+          <span id="hud-discoveries">Discovered 1 / 11</span>
           <span class="zone-divider">•</span>
-          <span class="version-pill" data-version>v0.0.24</span>
+          <span class="version-pill" data-version>v0.0.25</span>
         </div>
         <div id="health-row" class="health-row healthy">
           <svg class="health-heart" viewBox="0 0 24 24" aria-hidden="true">
@@ -47,6 +50,18 @@
           </div>
           <span id="health-value" class="health-value">100</span>
           <span id="health-delta" class="health-delta hidden"></span>
+        </div>
+      </div>
+
+      <!-- Top-center Police Wanted Pursuit HUD -->
+      <div id="police-hud" class="hud-panel police-hud hidden">
+        <div class="police-header-row">
+          <span id="police-beacon" class="police-beacon"></span>
+          <span id="police-stars" class="police-stars">WANTED ★</span>
+        </div>
+        <div id="police-status" class="police-status">Cruisers pursuing — evade or slow down!</div>
+        <div id="police-progress-wrap" class="police-progress-track">
+          <div id="police-progress-fill" class="police-progress-fill"></div>
         </div>
       </div>
 
@@ -102,6 +117,13 @@
         </div>
         <div class="drive-bar-track">
           <div id="drive-speed-bar" class="drive-bar-fill"></div>
+        </div>
+        <div id="drive-health-row" class="drive-health-row hidden">
+          <span class="drive-health-label">CAR</span>
+          <div class="drive-health-track">
+            <div id="drive-health-fill" class="drive-health-fill" style="width: 100%"></div>
+          </div>
+          <span id="drive-health-val" class="drive-health-val">100%</span>
         </div>
       </div>
 
@@ -197,7 +219,7 @@
       <div id="title-overlay" class="title-overlay">
         <div class="title-card">
           <div class="title-eyebrow">
-            SUITE 204 • AURELIA CITY • <span class="version-pill" data-version>v0.0.24</span>
+            SUITE 204 • AURELIA CITY • <span class="version-pill" data-version>v0.0.25</span>
           </div>
           <h1 class="title-heading">The Grand Meridian</h1>
           <p class="title-desc">
@@ -228,7 +250,7 @@
         <div class="pause-card">
           <div class="pause-header">
             <div>
-              <div class="title-eyebrow">PAUSED • <span class="version-pill" data-version>v0.0.24</span></div>
+              <div class="title-eyebrow">PAUSED • <span class="version-pill" data-version>v0.0.25</span></div>
               <h2>The Grand Meridian</h2>
             </div>
             <button id="btn-resume" class="btn-primary">Resume</button>
@@ -266,6 +288,24 @@
           </p>
           <button id="btn-recover" class="btn-primary knockout-btn" type="button">
             <span>Wake Up in Suite 204 (100 HP)</span>
+            <kbd>SPACE</kbd>
+          </button>
+        </div>
+      </div>
+
+      <!-- Busted / Arrested Modal (shown when apprehended by Aurelia PD) -->
+      <div id="busted-overlay" class="busted-overlay hidden">
+        <div class="busted-card">
+          <div class="busted-eyebrow">AURELIA POLICE DEPT • PRECINCT 1</div>
+          <h2 class="busted-heading">BUSTED</h2>
+          <p id="busted-reason" class="busted-reason">
+            Apprehended by Aurelia PD after a high-speed pursuit.
+          </p>
+          <div id="busted-charge" class="busted-charge">
+            Citation: Excessive Speeding • Peak 62 MPH in a 25 MPH zone
+          </div>
+          <button id="btn-enter-jail" class="btn-primary busted-btn" type="button">
+            <span>Enter Holding Cell</span>
             <kbd>SPACE</kbd>
           </button>
         </div>

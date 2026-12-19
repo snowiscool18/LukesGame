@@ -19,6 +19,10 @@ export class SoundEngine {
   private clawMotorGain: GainNode | null = null;
   private slideWaterFilter: BiquadFilterNode | null = null;
   private slideWaterGain: GainNode | null = null;
+  private sirenOscA: OscillatorNode | null = null;
+  private sirenOscB: OscillatorNode | null = null;
+  private sirenFilter: BiquadFilterNode | null = null;
+  private sirenGain: GainNode | null = null;
   private enabled = true;
   private initialized = false;
 
@@ -212,6 +216,26 @@ export class SoundEngine {
     this.slideWaterFilter.connect(this.slideWaterGain);
     this.slideWaterGain.connect(this.masterGain);
     slideSrc.start();
+
+    // Dual-oscillator police siren loop (wail & close-range urgent yelp)
+    this.sirenOscA = this.ctx.createOscillator();
+    this.sirenOscA.type = 'triangle';
+    this.sirenOscA.frequency.value = 680;
+    this.sirenOscB = this.ctx.createOscillator();
+    this.sirenOscB.type = 'sawtooth';
+    this.sirenOscB.frequency.value = 686;
+    this.sirenFilter = this.ctx.createBiquadFilter();
+    this.sirenFilter.type = 'bandpass';
+    this.sirenFilter.frequency.value = 1100;
+    this.sirenFilter.Q.value = 1.4;
+    this.sirenGain = this.ctx.createGain();
+    this.sirenGain.gain.value = 0.0;
+    this.sirenOscA.connect(this.sirenFilter);
+    this.sirenOscB.connect(this.sirenFilter);
+    this.sirenFilter.connect(this.sirenGain);
+    this.sirenGain.connect(this.masterGain);
+    this.sirenOscA.start();
+    this.sirenOscB.start();
   }
 
   public isEnabled(): boolean {
@@ -987,5 +1011,234 @@ export class SoundEngine {
     gain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.78);
+  }
+
+  public updatePoliceSiren(
+    active: boolean,
+    intensity: number,
+    urgent: boolean,
+    elapsed: number
+  ): void {
+    if (!this.ctx || !this.sirenOscA || !this.sirenOscB || !this.sirenGain || !this.sirenFilter) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    if (!active || !this.enabled) {
+      this.sirenGain.gain.setTargetAtTime(0, now, 0.14);
+      return;
+    }
+    const clamped = Math.max(0.06, Math.min(1, intensity));
+    const freq = urgent
+      ? 1065 + Math.sin(elapsed * Math.PI * 2 * 2.4) * 385
+      : 990 + Math.sin(elapsed * Math.PI * 2 * 0.38) * 370;
+    this.sirenOscA.frequency.setTargetAtTime(freq, now, 0.03);
+    this.sirenOscB.frequency.setTargetAtTime(freq * 1.008, now, 0.03);
+    this.sirenFilter.frequency.setTargetAtTime(urgent ? 1320 : 1080, now, 0.08);
+    this.sirenGain.gain.setTargetAtTime(clamped * 0.12, now, 0.12);
+  }
+
+  public playPoliceRam(intensity: number): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const scale = Math.max(0.35, Math.min(1, intensity));
+    const now = this.ctx.currentTime;
+
+    // Metallic crash punch + screech
+    this.playCarHit(scale);
+
+    // Short dual-tone police airhorn chirp (380 Hz + 485 Hz)
+    for (const freq of [380, 485]) {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now + 0.05);
+      gain.gain.setValueAtTime(0.095 * scale, now + 0.05);
+      gain.gain.setValueAtTime(0.095 * scale, now + 0.22);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now + 0.05);
+      osc.stop(now + 0.32);
+    }
+  }
+
+  public playJailSlam(): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+
+    // Hollow concrete thud
+    const thud = this.ctx.createOscillator();
+    const thudGain = this.ctx.createGain();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(125, now);
+    thud.frequency.exponentialRampToValueAtTime(34, now + 0.38);
+    thudGain.gain.setValueAtTime(0.36, now);
+    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    thud.connect(thudGain);
+    thudGain.connect(this.masterGain);
+    thud.start(now);
+    thud.stop(now + 0.44);
+
+    // Heavy iron bar clang
+    const clangLen = Math.floor(this.ctx.sampleRate * 0.28);
+    const clangBuf = this.ctx.createBuffer(1, clangLen, this.ctx.sampleRate);
+    const cd = clangBuf.getChannelData(0);
+    for (let i = 0; i < clangLen; i++) {
+      cd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / clangLen, 1.4);
+    }
+    const clang = this.ctx.createBufferSource();
+    clang.buffer = clangBuf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(980, now);
+    bp.Q.value = 4.2;
+    const cGain = this.ctx.createGain();
+    cGain.gain.setValueAtTime(0.26, now);
+    cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    clang.connect(bp);
+    bp.connect(cGain);
+    cGain.connect(this.masterGain);
+    clang.start(now);
+    clang.stop(now + 0.28);
+
+    // Sharp deadbolt click
+    const bolt = this.ctx.createOscillator();
+    const bGain = this.ctx.createGain();
+    bolt.type = 'square';
+    bolt.frequency.setValueAtTime(620, now + 0.26);
+    bolt.frequency.exponentialRampToValueAtTime(180, now + 0.31);
+    bGain.gain.setValueAtTime(0.14, now + 0.26);
+    bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.33);
+    bolt.connect(bGain);
+    bGain.connect(this.masterGain);
+    bolt.start(now + 0.26);
+    bolt.stop(now + 0.34);
+  }
+
+  public playLockpickClick(unlocked: boolean): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const clicks = unlocked ? [0, 0.08, 0.16] : [0, 0.09];
+    clicks.forEach((dt, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1150 + idx * 240, now + dt);
+      osc.frequency.exponentialRampToValueAtTime(420, now + dt + 0.04);
+      gain.gain.setValueAtTime(0.14, now + dt);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.05);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now + dt);
+      osc.stop(now + dt + 0.06);
+    });
+    if (unlocked) {
+      // Heavy deadbolt clack + sliding iron gate scrape
+      const scrapeLen = Math.floor(this.ctx.sampleRate * 0.55);
+      const buf = this.ctx.createBuffer(1, scrapeLen, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < scrapeLen; i++) {
+        data[i] = (Math.random() * 2 - 1) * (0.4 + 0.6 * Math.sin((i / scrapeLen) * Math.PI));
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(520, now + 0.24);
+      bp.frequency.linearRampToValueAtTime(340, now + 0.78);
+      bp.Q.value = 3.2;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.14, now + 0.24);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.masterGain);
+      src.start(now + 0.24);
+      src.stop(now + 0.82);
+    }
+  }
+
+  public playVentUnscrew(): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    // Metallic screw rattle clicks
+    for (let i = 0; i < 4; i++) {
+      const t = now + i * 0.09;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(920 - i * 45, t);
+      osc.frequency.exponentialRampToValueAtTime(340, t + 0.06);
+      gain.gain.setValueAtTime(0.09, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.08);
+    }
+    // Steel grate clattering onto concrete floor
+    const len = Math.floor(this.ctx.sampleRate * 0.34);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.35);
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1420, now + 0.4);
+    bp.Q.value = 3.8;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.22, now + 0.4);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.masterGain);
+    src.start(now + 0.4);
+    src.stop(now + 0.75);
+  }
+
+  public playVentCrawl(): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    for (let i = 0; i < 4; i++) {
+      const t = now + i * 0.27;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(155 + (i % 2) * 28, t);
+      osc.frequency.exponentialRampToValueAtTime(52, t + 0.16);
+      gain.gain.setValueAtTime(0.22, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.2);
+    }
+  }
+
+  public playJailbreakFanfare(): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const notes: [number, number, OscillatorType][] = [
+      [523.25, 0.0, 'triangle'],
+      [659.25, 0.1, 'triangle'],
+      [783.99, 0.2, 'triangle'],
+      [1046.5, 0.34, 'sine'],
+    ];
+    for (const [freq, delay, type] of notes) {
+      const t = now + delay;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.14, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.52);
+    }
   }
 }

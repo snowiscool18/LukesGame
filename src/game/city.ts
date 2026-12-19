@@ -35,6 +35,7 @@ import {
   VehicleKind,
 } from './vehicles';
 import { buildRoadSigns, getRoadSpeedLimitAt } from './roadSigns';
+import { PolicePrecinctBuilder } from './jail';
 
 interface Pedestrian {
   group: THREE.Group;
@@ -63,6 +64,8 @@ export interface CityCallbacks {
   onPlayClawMachine: () => void;
   onClawPrizeWon: (prize: ClawPrizeInfo, totalWon: number, remaining: number) => void;
   onGiveItem: (itemId: string) => void;
+  onStartVentCrawl?: () => void;
+  onCellGateUnlocked?: () => void;
   onPlayerHitByCar?: (
     damage: number,
     vehicleName: string,
@@ -78,6 +81,7 @@ export class CityBuilder {
   public readonly buildingFootprints: BuildingFootprint[] = [];
   public readonly fountainCenter = new THREE.Vector3(0, 0, 55);
   public readonly shops: ShopsBuilder;
+  public readonly precinct: PolicePrecinctBuilder;
 
   private readonly vehicles: DrivableVehicle[] = [];
   private readonly pedestrians: Pedestrian[] = [];
@@ -116,6 +120,12 @@ export class CityBuilder {
       onGiveItem: callbacks.onGiveItem,
     });
 
+    this.precinct = new PolicePrecinctBuilder(sound, {
+      onShowToast: callbacks.onShowToast,
+      onStartVentCrawl: () => callbacks.onStartVentCrawl?.(),
+      onCellGateUnlocked: () => callbacks.onCellGateUnlocked?.(),
+    });
+
     this.buildGroundAndStreets();
     this.buildHotelPlazasAndTaxi();
     this.buildCentralPark();
@@ -131,6 +141,11 @@ export class CityBuilder {
     this.group.add(this.shops.group);
     this.colliders.push(...this.shops.colliders);
     this.interactables.push(...this.shops.interactables);
+
+    this.group.add(this.precinct.group);
+    this.colliders.push(...this.precinct.colliders);
+    this.interactables.push(...this.precinct.interactables);
+    this.neonSignMats.push(...this.precinct.emissiveMats);
 
     scene.add(this.group);
   }
@@ -317,6 +332,7 @@ export class CityBuilder {
     kind: VehicleKind;
     color: string;
     isTaxi?: boolean;
+    isPolice?: boolean;
     cargoLabel?: string;
     x: number;
     z: number;
@@ -333,6 +349,7 @@ export class CityBuilder {
     const spec = getVehicleSpec(opts.kind);
     const built = createDrivableVehicleMesh(opts.color, opts.kind, {
       isTaxi: opts.isTaxi,
+      isPolice: opts.isPolice,
       cargoLabel: opts.cargoLabel,
     });
     built.group.position.set(opts.x, -0.12, opts.z);
@@ -361,6 +378,8 @@ export class CityBuilder {
       kind: opts.kind,
       color: opts.color,
       isTaxi: opts.isTaxi,
+      isPolice: opts.isPolice,
+      policeLightbar: built.policeLightbar,
       cargoLabel: opts.cargoLabel,
       state: opts.state,
       group: built.group,
@@ -377,16 +396,16 @@ export class CityBuilder {
       driverEyeLocal: spec.driverEyeLocal.clone(),
       chaseDist: spec.chaseDist,
       chaseHeight: spec.chaseHeight,
-      maxSpeed: spec.maxSpeed,
+      maxSpeed: opts.isPolice ? 29.0 : spec.maxSpeed,
       reverseSpeed: spec.reverseSpeed,
-      accel: spec.accel,
-      brakeForce: spec.brakeForce,
+      accel: opts.isPolice ? 15.8 : spec.accel,
+      brakeForce: opts.isPolice ? 27 : spec.brakeForce,
       wheelbase: spec.wheelbase,
       maxSteer: spec.maxSteer,
       turnRate: spec.turnRate,
-      grip: spec.grip,
+      grip: opts.isPolice ? 8.8 : spec.grip,
       driftGrip: spec.driftGrip,
-      mass: spec.mass,
+      mass: opts.isPolice ? 1.55 : spec.mass,
       rollScale: spec.rollScale,
       pitchScale: spec.pitchScale,
       suspStiffness: spec.suspStiffness,
@@ -487,6 +506,17 @@ export class CityBuilder {
       x: 16.0,
       z: 145.35,
       heading: -Math.PI / 2,
+      state: 'parked',
+    });
+    this.spawnVehicle({
+      id: 'parked-police-12',
+      displayName: 'Aurelia PD Interceptor #12',
+      kind: 'sedan',
+      isPolice: true,
+      color: '#121620',
+      x: -46.5,
+      z: 94.85,
+      heading: Math.PI / 2,
       state: 'parked',
     });
 
@@ -848,7 +878,7 @@ export class CityBuilder {
     createBuilding(11, 119, 17, 26, 62, 6, true, false);
 
     // Block (-1, +2) & (+1, +2): Waterfront Skyscrapers
-    createBuilding(-52, 118, 18, 26, 52, 0, true, false);
+    // Note: (-52, 118) is occupied by Aurelia Police Precinct 1 (X ∈ [-61,-43], Z ∈ [102,124])
     createBuilding(-73, 118, 17, 26, 38, 4, false, false);
     createBuilding(52, 118, 18, 26, 58, 2, true, true);
     createBuilding(73, 118, 17, 26, 40, 5, false, false);
@@ -1507,8 +1537,10 @@ export class CityBuilder {
     return this.vehicles.map((v) => ({
       x: v.group.position.x,
       z: v.group.position.z,
-      color:
-        v.state === 'driven'
+      isPolice: !!v.isPolice,
+      color: v.isPolice
+        ? '#3b82f6'
+        : v.state === 'driven'
           ? '#6cf5ff'
           : v.state === 'parked'
             ? '#ffffff'
@@ -1529,7 +1561,7 @@ export class CityBuilder {
 
     for (let i = 0; i < this.vehicles.length; i++) {
       const v = this.vehicles[i];
-      if (v.state === 'driven') continue;
+      if (v.state === 'driven' || v.state === 'police_chase') continue;
       const dist = Math.hypot(v.group.position.x - camPos.x, v.group.position.z - camPos.z);
       const maxRange =
         v.kind === 'bus' ? 5.8 : v.kind === 'box_truck' ? 5.0 : v.kind === 'pickup' ? 4.6 : 4.4;
@@ -1611,9 +1643,12 @@ export class CityBuilder {
       cz + fwdZ * (v.length * f),
     ]);
 
-    // Keep cars out of the hotel lobby and all 8 walk-in shop interiors
+    // Keep cars out of the hotel lobby, Aurelia Police Precinct, and all 8 walk-in shop interiors
     for (const [px, pz] of pts) {
       if (px + rad > -16.2 && px - rad < 16.2 && pz + rad > -16.2 && pz - rad < 10.2) {
+        return { hit: true, hitCar: null };
+      }
+      if (px + rad > -61.2 && px - rad < -42.8 && pz + rad > 101.8 && pz - rad < 124.2) {
         return { hit: true, hitCar: null };
       }
       for (let i = 0; i < this.shops.shopZones.length; i++) {
@@ -1663,9 +1698,10 @@ export class CityBuilder {
     input: { throttle: number; steer: number; brake: boolean; boost: boolean },
     dt: number,
     allColliders: AABBCollider[]
-  ): void {
+  ): { impactSpeed: number } {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
     if (v.honkCooldown > 0) v.honkCooldown -= safeDt;
+    let wallImpactSpeed = 0;
 
     // 1. Decompose world velocity into vehicle-local forward & lateral components
     const fwdX = Math.sin(v.heading);
@@ -1761,6 +1797,7 @@ export class CityBuilder {
       v.heading = nextHeading;
     } else {
       const impactSpeed = Math.hypot(nextVelX, nextVelZ);
+      wallImpactSpeed = impactSpeed;
       if (impactSpeed > 3.2) {
         this.sound.playCarBump(Math.min(1, impactSpeed / 14));
         v.bodyPitch = Math.min(0.085, v.bodyPitch + 0.035);
@@ -1855,6 +1892,7 @@ export class CityBuilder {
     }
 
     v.group.updateMatrixWorld(true);
+    return { impactSpeed: wallImpactSpeed };
   }
 
   public update(
@@ -1863,7 +1901,8 @@ export class CityBuilder {
     playerPos: THREE.Vector3,
     nightFactor: number,
     isDriving = false,
-    isPlayingClaw = false
+    isPlayingClaw = false,
+    isJailed = false
   ): void {
     // 1. Update Building Window Night Glow & Neon Storefronts
     const winEmissive = THREE.MathUtils.lerp(0.06, 1.18, nightFactor);
@@ -2164,8 +2203,9 @@ export class CityBuilder {
       p.rightArm.rotation.x = swing * 0.7;
     }
 
-    // 7. Walk-in Downtown Shops (automatic sliding doors disabled while driving!)
+    // 7. Walk-in Downtown Shops & Aurelia Police Precinct
     this.shops.update(dt, elapsed, playerPos, nightFactor, isDriving, isPlayingClaw);
+    this.precinct.update(dt, elapsed, playerPos, nightFactor, isJailed);
   }
 
   public updateWater(

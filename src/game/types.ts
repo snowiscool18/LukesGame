@@ -56,6 +56,7 @@ export interface MinimapVehicle {
   x: number;
   z: number;
   color: string;
+  isPolice?: boolean;
 }
 
 export interface BuildingFootprint {
