@@ -2,6 +2,11 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.29 — 2026-12-19
+- **All Rooftop Women in Unique Swimsuits** ([src/game/rooftopLounge.ts](src/game/rooftopLounge.ts), [src/game/rocketbox.ts](src/game/rocketbox.ts), [src/game/humans.ts](src/game/humans.ts)):
+  - Added `swimwearVariant` support to standing/walking NPCs (`RocketboxStandingOpts`, `StandingPersonConfig`, `createRocketboxStanding`) and 4 new floral bikini color/skin/hair presets (`7` Sunset Tangerine, `8` Mint Lagoon, `9` Rose Fuchsia, `10` Royal Sapphire).
+  - Updated all 4 remaining rooftop women — the 2 strolling deck walkers (`loopA`, `loopB`), the Sky Bar guest, and the Fire Pit guest — to `Sports_Female_01` with unique floral bikinis so all 11 women on the roof (3 sunbathers, 2 swimmers, 2 hot tub guests, 2 strolling walkers, 2 bar/fire-pit guests) wear distinct swimsuits.
+
 ## v0.0.28 — 2026-12-19
 - **Lively Rooftop Pool Crowd — Swimmers, Hot Tub Guests & Strolling Deck Visitors** ([src/game/rooftopLounge.ts](src/game/rooftopLounge.ts), [src/game/rocketbox.ts](src/game/rocketbox.ts), [src/game/humans.ts](src/game/humans.ts), [public/assets/humans/CREDITS.md](public/assets/humans/CREDITS.md)):
   - **14 New Photorealistic Rooftop Guests (18 Total)**: Added 2 new MIT Microsoft Rocketbox swimwear/resort avatars — `Sports_Male_01.high.glb` (`2048px` shirtless swimmer) and `Sports_Male_04.mid.glb` (athletic tank & white shorts) — plus 4 new floral swimwear recoloring variants (`Ocean Cobalt`, `Emerald Palm`, `Berry Rose`, `Lavender Orchid`, `37.62 MB` total across all 24 avatars + 2 mocap bundles).

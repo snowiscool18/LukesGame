@@ -865,11 +865,12 @@ export function buildLuxuryRooftopLounge(
     startIdx: number;
     speed: number;
     sunglasses: 'aviator' | 'cateye' | 'none';
+    swimwearVariant?: SwimwearVariant;
   }[] = [
     { avatarId: 'Sports_Male_04', gender: 'male', route: loopA, startIdx: 0, speed: 1.0, sunglasses: 'aviator' },
-    { avatarId: 'Female_Party_01', gender: 'female', route: loopA, startIdx: 3, speed: 0.94, sunglasses: 'cateye' },
+    { avatarId: 'Sports_Female_01', gender: 'female', route: loopA, startIdx: 3, speed: 0.94, sunglasses: 'cateye', swimwearVariant: 7 },
     { avatarId: 'Male_Adult_01', gender: 'male', route: loopB, startIdx: 0, speed: 1.04, sunglasses: 'aviator' },
-    { avatarId: 'Female_Party_02', gender: 'female', route: loopB, startIdx: 2, speed: 0.92, sunglasses: 'none' },
+    { avatarId: 'Sports_Female_01', gender: 'female', route: loopB, startIdx: 2, speed: 0.92, sunglasses: 'none', swimwearVariant: 8 },
     { avatarId: 'Sports_Male_01', gender: 'male', route: loopC, startIdx: 0, speed: 0.96, sunglasses: 'none' },
   ];
 
@@ -883,7 +884,8 @@ export function buildLuxuryRooftopLounge(
       sunglasses: w.sunglasses,
       avatarId: w.avatarId,
       walkClip: 'stroll',
-      priority: w.avatarId === 'Sports_Male_01' ? 1 : 2,
+      swimwearVariant: w.swimwearVariant,
+      priority: w.avatarId === 'Sports_Male_01' || w.avatarId === 'Sports_Female_01' ? 1 : 2,
     });
     person.setWalkSpeed?.(w.speed);
     person.setAction?.('stroll');
@@ -905,20 +907,31 @@ export function buildLuxuryRooftopLounge(
 
   // 10D. 3 Social Sky Bar & Fire-Pit Guests
   const socialGuests: { setAction?: (a: string) => void; cycle: string[]; period: number; phase: number }[] = [];
-  const socialDefs = [
+  const socialDefs: {
+    avatarId: string;
+    gender: 'male' | 'female';
+    x: number;
+    z: number;
+    rotY: number;
+    cycle: string[];
+    period: number;
+    phase: number;
+    swimwearVariant?: SwimwearVariant;
+  }[] = [
     {
-      avatarId: 'Female_Adult_08',
-      gender: 'female' as const,
+      avatarId: 'Sports_Female_01',
+      gender: 'female',
       x: -7.75,
       z: 3.2,
       rotY: -Math.PI / 2,
       cycle: ['drink', 'talk', 'idle_look_around'],
       period: 9.0,
       phase: 0.3,
+      swimwearVariant: 9, // Rose fuchsia floral bikini, brunette
     },
     {
       avatarId: 'Male_Adult_06',
-      gender: 'male' as const,
+      gender: 'male',
       x: 2.4,
       z: -3.4,
       rotY: 0.25,
@@ -927,14 +940,15 @@ export function buildLuxuryRooftopLounge(
       phase: 2.1,
     },
     {
-      avatarId: 'Female_Adult_01',
-      gender: 'female' as const,
+      avatarId: 'Sports_Female_01',
+      gender: 'female',
       x: 4.6,
       z: -1.5,
       rotY: -Math.PI / 2,
       cycle: ['phone_text', 'drink', 'idle_breathe'],
       period: 9.5,
       phase: 4.5,
+      swimwearVariant: 10, // Royal sapphire floral bikini, auburn hair
     },
   ];
   for (const s of socialDefs) {
@@ -946,7 +960,8 @@ export function buildLuxuryRooftopLounge(
       bottomHex: '#222833',
       avatarId: s.avatarId,
       idleClip: s.cycle[0],
-      priority: 2,
+      swimwearVariant: s.swimwearVariant,
+      priority: s.avatarId === 'Sports_Female_01' ? 1 : 2,
     });
     p.group.position.set(s.x, y0, s.z);
     p.group.rotation.y = s.rotY;

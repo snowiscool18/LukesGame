@@ -279,6 +279,7 @@ export interface StandingPersonConfig {
   priority?: 1 | 2;
   seatYOffset?: number;
   disableLookAt?: boolean;
+  swimwearVariant?: SwimwearVariant;
 }
 
 export interface StandingPersonHandle {
@@ -418,6 +419,7 @@ export function createRealisticStandingPerson(cfg: StandingPersonConfig): Standi
     phase: fallbackSeq++ * 1.37,
     seatYOffset: cfg.seatYOffset,
     disableLookAt: cfg.disableLookAt,
+    swimwearVariant: cfg.swimwearVariant,
     accessories: ACCESSORY_HOOKS,
   });
   group.add(ctrl.root);

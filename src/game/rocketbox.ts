@@ -28,6 +28,7 @@ export interface RocketboxStandingOpts {
   phase?: number;
   seatYOffset?: number;
   disableLookAt?: boolean;
+  swimwearVariant?: SwimwearVariant;
   accessories?: RocketboxHeadAccessoryHooks;
 }
 
@@ -707,7 +708,7 @@ function attachHeadAnchor(headBone: THREE.Object3D, isFemale: boolean): THREE.Gr
 // SUNBATHER PHOTOREALISTIC TEXTURE RECOLORING (PRESERVES 1024px FOLDS & FLOWERS)
 // ============================================================================
 
-export type SwimwearVariant = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export type SwimwearVariant = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
 interface SunbatherStylePreset {
   bikiniTargetHue: number; // degrees
@@ -781,6 +782,42 @@ const SUNBATHER_PRESETS: Record<SwimwearVariant, SunbatherStylePreset> = {
     skinMul: [1, 1, 1],
     hairMul: [1, 1, 1],
     recolorHair: false,
+  },
+  7: {
+    // Sunset tangerine floral bikini, warm bronze tan, espresso hair (deck walker A)
+    bikiniTargetHue: 22,
+    bikiniSatMul: 1.10,
+    bikiniValMul: 1.12,
+    skinMul: [0.88, 0.77, 0.67],
+    hairMul: [0.20, 0.15, 0.13],
+    recolorHair: true,
+  },
+  8: {
+    // Mint lagoon floral bikini, sunlit fair skin, natural honey-blonde hair (deck walker B)
+    bikiniTargetHue: 168,
+    bikiniSatMul: 1.02,
+    bikiniValMul: 1.16,
+    skinMul: [1, 1, 1],
+    hairMul: [1, 1, 1],
+    recolorHair: false,
+  },
+  9: {
+    // Rose fuchsia floral bikini, light golden tan, chestnut brunette (Sky Bar guest)
+    bikiniTargetHue: 340,
+    bikiniSatMul: 1.08,
+    bikiniValMul: 1.06,
+    skinMul: [0.95, 0.88, 0.81],
+    hairMul: [0.38, 0.26, 0.20],
+    recolorHair: true,
+  },
+  10: {
+    // Royal sapphire floral bikini, warm tan, rich auburn hair (Fire Pit guest)
+    bikiniTargetHue: 242,
+    bikiniSatMul: 1.08,
+    bikiniValMul: 1.04,
+    skinMul: [0.92, 0.84, 0.75],
+    hairMul: [0.54, 0.25, 0.16],
+    recolorHair: true,
   },
 };
 
@@ -1938,6 +1975,9 @@ export function createRocketboxStanding(opts: RocketboxStandingOpts): RocketboxS
       const clipSet = await loadClipSet(tpl.skeleton);
 
       const clone = SkeletonUtils.clone(tpl.scene);
+      if (opts.avatarId === 'Sports_Female_01' && opts.swimwearVariant !== undefined) {
+        applySunbatherVariantMaps(clone, opts.swimwearVariant);
+      }
       if (opts.heightScale && opts.heightScale !== 1) {
         clone.scale.setScalar(opts.heightScale);
       }
