@@ -2,6 +2,12 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.17 — 2026-12-19
+- **Rebuild Hotel Entrance Marquee Canopy & Fix Clipped/Stretched Signs** ([src/game/hotel.ts](src/game/hotel.ts), [src/game/textures.ts](src/game/textures.ts)):
+  - **Eliminated Brass Cornice Clipping**: Increased the entrance marquee `darkBronze` fascia height (`Y = 4.12..5.26`), placed stepped brushed-brass crown molding strictly above (`Y = 5.26..5.45`) and non-overlapping soffit perimeter molding strictly below (`Y = 4.04..4.12`), and framed all front and side signs cleanly inside brass backing bezels.
+  - **Art-Deco Architectural Details**: Added dark-bronze column plinths, brass shafts and capitals, flanking horizontal brass wing accent bars, and four recessed warm under-canopy soffit downlights with a subtle warm `PointLight`.
+  - **Crisp Unstretched 1:1 Typography**: Matched canvas textures to exact plane aspect ratios (`1300×160` on `7.8×0.96` front sign, `512×166` on `2.84×0.92` side signs, `1152×160` on `13.0×1.8` rooftop crown sign) and raised `createSignTexture` anisotropy from `4` to `8`. Verified `0` static coplanar conflicts across all 95 boxes in `hotel.ts`.
+
 ## v0.0.16 — 2026-12-19
 - **Fix Exterior Hotel Wall, Slab & Rooftop Z-Fighting** ([src/game/hotel.ts](src/game/hotel.ts), [src/game/rooftopLounge.ts](src/game/rooftopLounge.ts)):
   - **Floor 2 & Rooftop Slab Insets**: Inset all Floor 2 interior/corridor slabs (`ceilingMat`, `hallCarpetMat`, `oakMat`, `bathTileMat`) slightly inside the 35cm exterior stone walls (`±15.66`, `-15.66`, `+9.66`) and stopped all 5 Floor 3 `roofDeckMat` slabs flush at the inner stone wall faces (`±15.65`, `-15.65`, `+9.65`), eliminating the flickering dark horizontal stripe along the hotel side walls and roofline.

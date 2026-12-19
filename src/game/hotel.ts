@@ -270,20 +270,47 @@ export class HotelBuilder {
     }
 
     // === ICONIC HOTEL ENTRANCE MARQUEE CANOPY ===
-    this.addBox(-5.6, 5.6, 4.15, 4.95, 10.0, 13.4, darkBronze, false, 'marble', true);
-    this.addBox(-5.7, 5.7, 4.88, 5.04, 9.95, 13.5, brass, false);
-    // Support brass columns at outer corners of canopy
+    // Tall dark-bronze fascia framed by stepped brass crown & soffit molding (zero sign clipping)
+    this.addBox(-5.6, 5.6, 4.12, 5.26, 10.0, 13.4, darkBronze, false, 'marble', true);
+    // Stepped brass crown molding strictly above fascia
+    this.addBox(-5.74, 5.74, 5.26, 5.38, 9.96, 13.54, brass, false);
+    this.addBox(-5.64, 5.64, 5.38, 5.45, 10.0, 13.44, brass, false);
+    // Bottom brass soffit perimeter molding strictly below fascia (3 non-overlapping bars)
+    this.addBox(-5.68, 5.68, 4.04, 4.12, 13.32, 13.48, brass, false);
+    this.addBox(-5.68, -5.52, 4.04, 4.12, 9.98, 13.32, brass, false);
+    this.addBox(5.52, 5.68, 4.04, 4.12, 9.98, 13.32, brass, false);
+
+    // Support columns at outer corners of canopy with base plinth, brass shaft, and capital
     for (const cx of [-5.1, 5.1]) {
-      this.addBox(cx - 0.16, cx + 0.16, 0, 4.2, 12.9, 13.22, brass, true);
+      this.addBox(cx - 0.23, cx + 0.23, 0, 0.24, 12.83, 13.29, darkBronze, true);
+      this.addBox(cx - 0.16, cx + 0.16, 0.24, 3.98, 12.9, 13.22, brass, true);
+      this.addBox(cx - 0.23, cx + 0.23, 3.98, 4.12, 12.83, 13.29, brass, false);
     }
 
-    // Glowing "THE GRAND MERIDIAN" Marquee Sign
+    // Warm recessed under-canopy soffit downlights
+    const soffitBulbMat = new THREE.MeshBasicMaterial({ color: '#fff2d4' });
+    const soffitBezelGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.008, 16);
+    const soffitBulbGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.014, 16);
+    for (const lx of [-3.6, -1.2, 1.2, 3.6]) {
+      const bezel = new THREE.Mesh(soffitBezelGeo, brass);
+      bezel.position.set(lx, 4.116, 11.7);
+      this.group.add(bezel);
+      const bulb = new THREE.Mesh(soffitBulbGeo, soffitBulbMat);
+      bulb.position.set(lx, 4.112, 11.7);
+      this.group.add(bulb);
+    }
+    const canopyLight = new THREE.PointLight('#ffdfaa', 7, 11, 1.5);
+    canopyLight.position.set(0, 3.85, 11.7);
+    this.group.add(canopyLight);
+
+    // Glowing "THE GRAND MERIDIAN" Front Marquee Sign (framed cleanly inside fascia, exact 1:1 ratio)
+    this.addBox(-3.98, 3.98, 4.17, 5.21, 13.4, 13.425, brass, false);
     const marqueeTex = createSignTexture(
       'THE GRAND MERIDIAN',
       '#151924',
       '#fff5dc',
       '#f0c26b',
-      768,
+      1300,
       160,
       'LUXURY HOTEL & SUITES • AURELIA'
     );
@@ -295,12 +322,20 @@ export class HotelBuilder {
       roughness: 0.3,
     });
     this.marqueeGlowMats.push(marqueeMat);
-    const marqueeFront = new THREE.Mesh(new THREE.PlaneGeometry(10.6, 1.35), marqueeMat);
-    marqueeFront.position.set(0, 4.58, 13.44);
+    const marqueeFront = new THREE.Mesh(new THREE.PlaneGeometry(7.8, 0.96), marqueeMat);
+    marqueeFront.position.set(0, 4.69, 13.432);
     this.group.add(marqueeFront);
 
-    // Side signs on canopy
-    const sideTex = createSignTexture('GRAND MERIDIAN', '#151924', '#fff5dc', '#f0c26b', 384, 128);
+    // Art-Deco horizontal brass wing bars flanking front marquee sign
+    for (const barY of [4.44, 4.69, 4.94]) {
+      this.addBox(-5.38, -4.16, barY - 0.03, barY + 0.03, 13.4, 13.435, brass, false);
+      this.addBox(4.16, 5.38, barY - 0.03, barY + 0.03, 13.4, 13.435, brass, false);
+    }
+
+    // Side signs on canopy (brass bezels + exact 1:1 aspect ratio)
+    this.addBox(-5.625, -5.6, 4.18, 5.2, 10.22, 13.18, brass, false);
+    this.addBox(5.6, 5.625, 4.18, 5.2, 10.22, 13.18, brass, false);
+    const sideTex = createSignTexture('GRAND MERIDIAN', '#151924', '#fff5dc', '#f0c26b', 512, 166);
     const sideMat = new THREE.MeshStandardMaterial({
       map: sideTex,
       emissive: new THREE.Color('#ffda92'),
@@ -308,18 +343,18 @@ export class HotelBuilder {
       emissiveIntensity: 0.5,
     });
     this.marqueeGlowMats.push(sideMat);
-    const sideL = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.78), sideMat);
-    sideL.position.set(-5.62, 4.55, 11.7);
+    const sideL = new THREE.Mesh(new THREE.PlaneGeometry(2.84, 0.92), sideMat);
+    sideL.position.set(-5.632, 4.69, 11.7);
     sideL.rotation.y = -Math.PI / 2;
     this.group.add(sideL);
 
-    const sideR = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.78), sideMat);
-    sideR.position.set(5.62, 4.55, 11.7);
+    const sideR = new THREE.Mesh(new THREE.PlaneGeometry(2.84, 0.92), sideMat);
+    sideR.position.set(5.632, 4.69, 11.7);
     sideR.rotation.y = Math.PI / 2;
     this.group.add(sideR);
 
-    // Rooftop crown sign visible from the city streets
-    const roofSignTex = createSignTexture('THE GRAND MERIDIAN', '#141926', '#ffe7a6', '#f0c26b', 768, 140);
+    // Rooftop crown sign visible from the city streets (exact 1:1 aspect ratio)
+    const roofSignTex = createSignTexture('THE GRAND MERIDIAN', '#141926', '#ffe7a6', '#f0c26b', 1152, 160);
     const roofSignMat = new THREE.MeshStandardMaterial({
       map: roofSignTex,
       emissive: new THREE.Color('#ffd37a'),
