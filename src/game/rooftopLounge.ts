@@ -634,6 +634,8 @@ export function buildLuxuryRooftopLounge(
     apronHex: '#28313e',
     accentHex: '#e6dfd3',
     hasStubble: true,
+    sleeveStyle: 'rolled',
+    shoeStyle: 'dress',
     highDetail: true,
   });
   bartender.group.position.set(barX - 0.65, y0, 4.0);
@@ -737,11 +739,12 @@ export function buildLuxuryRooftopLounge(
         curtainGroups[i].rotation.z = Math.sin(elapsed * 1.5 + i * 1.4) * 0.045;
       }
 
-      // Subtle relaxed lifelike head movement on sunbathing guests & friendly bartender
+      // Subtle relaxed lifelike head movement & gentle breathing on sunbathing guests
       for (let i = 0; i < sunbathers.length; i++) {
         const sb = sunbathers[i];
         sb.headGroup.rotation.y = sb.baseHeadRotY + Math.sin(elapsed * 0.55 + sb.phase) * 0.07;
         sb.headGroup.rotation.x = sb.baseHeadRotX + Math.sin(elapsed * 0.9 + sb.phase) * 0.02;
+        sb.chestBreathScaleTarget.scale.y = 1 + Math.sin(elapsed * 1.45 + sb.phase) * 0.0055;
       }
       bartender.head.rotation.y = Math.sin(elapsed * 0.85) * 0.22;
       const distBar = Math.hypot(playerPos.x - (barX + 1.2), playerPos.z - 4.0);

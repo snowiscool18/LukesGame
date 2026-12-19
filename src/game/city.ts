@@ -1432,8 +1432,9 @@ export class CityBuilder {
     const pantsColors = ['#242b38', '#333b4a', '#4a3d33', '#233240', '#2e2b29'];
     const skinTones = ['#f0c7a4', '#d9a47c', '#9e6b48', '#e6b894', '#c28860', '#7c5036'];
     const hairColors = ['#221915', '#472d1c', '#181414', '#b88b4a', '#693c24', '#382a23'];
-    const femaleStyles: ('long-wavy' | 'bob' | 'ponytail')[] = ['long-wavy', 'bob', 'ponytail'];
+    const femaleStyles: ('long-wavy' | 'bob' | 'ponytail' | 'bun')[] = ['long-wavy', 'bob', 'ponytail', 'bun'];
     const maleStyles: ('short-part' | 'cropped')[] = ['short-part', 'cropped'];
+    const sleeveStyles: ('short' | 'rolled' | 'long')[] = ['short', 'rolled', 'long'];
 
     const routes: THREE.Vector2[][] = [
       // Meridian Ave North Sidewalk (passing right outside the hotel!)
@@ -1474,6 +1475,9 @@ export class CityBuilder {
         accentHex: i % 3 === 0 ? '#f0ebe0' : undefined,
         hasSkirt: isFemale && i % 4 === 0,
         hasStubble: !isFemale && i % 3 === 1,
+        sleeveStyle: sleeveStyles[i % sleeveStyles.length],
+        shoeStyle: i % 2 === 0 ? 'sneaker' : 'dress',
+        sunglasses: i % 4 === 0 ? (isFemale ? 'cateye' : 'aviator') : 'none',
         heightScale: isFemale ? 0.94 + (i % 3) * 0.025 : 0.99 + (i % 3) * 0.025,
         highDetail: false, // Balanced geometry detail for silky 60fps across 28 strolling citizens!
       });
