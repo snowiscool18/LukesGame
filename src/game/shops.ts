@@ -75,6 +75,7 @@ export interface ShopsCallbacks {
   onSpeedBoost: (seconds: number, label: string, detail: string) => void;
   onPlayClawMachine: () => void;
   onClawPrizeWon: (prize: ClawPrizeInfo, totalWon: number, remaining: number) => void;
+  onGiveItem: (itemId: string) => void;
 }
 
 const SHOP_H = 4.5;
@@ -721,20 +722,19 @@ export class ShopsBuilder {
       position: new THREE.Vector3(-59.2, 1.4, 0.1),
       radius: 3.0,
       onInteract: () => {
-        this.sound.playShopBell();
         const flavor = slushFlavors[slushIdx % slushFlavors.length];
         slushIdx++;
-        this.callbacks.onSpeedBoost(18, 'Slushie Bar', `Poured a frosty ${flavor}! Brain freeze optional (+28% speed for 18s).`);
+        void flavor;
+        this.callbacks.onGiveItem('neon-slushie');
       },
     });
     this.interactables.push({
       id: 'mart-produce',
-      label: () => 'Sample Fresh Fruit & Snacks',
+      label: () => 'Buy Fresh Honeycrisp Apple',
       position: new THREE.Vector3(-57.6, 1.1, 5.0),
       radius: 2.9,
       onInteract: () => {
-        this.sound.playSwitch();
-        this.callbacks.onShowToast('Fresh Market', 'Sweet honeycrisp apples and ripe orchard peaches delivered from the coast this morning.');
+        this.callbacks.onGiveItem('honeycrisp-apple');
       },
     });
     this.interactables.push({
@@ -916,12 +916,11 @@ export class ShopsBuilder {
     // 4 Interactions
     this.interactables.push({
       id: 'boutique-browse',
-      label: () => 'Try On Designer Sunglasses & Watch',
+      label: () => 'Buy Aurelia Gold Aviators',
       position: new THREE.Vector3(52.0, 1.2, 0.6),
       radius: 3.1,
       onInteract: () => {
-        this.sound.playShopBell();
-        this.callbacks.onShowToast('Galleria Boutique', 'You try on gold-rimmed Aurelia aviators — perfect for cruising Meridian Avenue!');
+        this.callbacks.onGiveItem('gold-aviators');
       },
     });
     this.interactables.push({
@@ -936,12 +935,11 @@ export class ShopsBuilder {
     });
     this.interactables.push({
       id: 'boutique-perfume',
-      label: () => 'Sample "Midnight Harbor" Perfume',
+      label: () => 'Buy "Midnight Harbor" Perfume',
       position: new THREE.Vector3(50.8, 1.15, 1.4),
       radius: 2.7,
       onInteract: () => {
-        this.sound.playShopBell();
-        this.callbacks.onShowToast('Galleria Fragrance', 'Notes of warm cedarwood, sea salt, bergamot, and golden amber linger cleanly.');
+        this.callbacks.onGiveItem('midnight-perfume');
       },
     });
     this.interactables.push({
@@ -1103,22 +1101,21 @@ export class ShopsBuilder {
       position: new THREE.Vector3(-52.0, 1.35, 39.6),
       radius: 3.2,
       onInteract: () => {
-        this.sound.playShopBell();
-        this.callbacks.onSpeedBoost(22, 'Claire — Aurelia Bakery', 'Fresh out of the oven! Flaky almond croissant with toasted slices (+28% speed for 22s).');
+        this.callbacks.onGiveItem('almond-croissant');
       },
     });
     let macIdx = 0;
     const macBoxes = ['Rose & Pistachio', 'Salted Caramel & Vanilla', 'Lemon Yuzu & Lavender'];
     this.interactables.push({
       id: 'bakery-macarons',
-      label: () => 'Sample Parisian Macaron Box',
+      label: () => 'Buy Parisian Macaron Box',
       position: new THREE.Vector3(-49.2, 1.3, 39.6),
       radius: 2.8,
       onInteract: () => {
-        this.sound.playShopBell();
         const box = macBoxes[macIdx % macBoxes.length];
         macIdx++;
-        this.callbacks.onShowToast('Aurelia Bakery', `Delicate crisp shells — today’s favorite box is ${box}!`);
+        void box;
+        this.callbacks.onGiveItem('macaron-box');
       },
     });
     this.interactables.push({
@@ -1297,8 +1294,7 @@ export class ShopsBuilder {
       position: new THREE.Vector3(-56.6, 1.35, 47.6),
       radius: 3.3,
       onInteract: () => {
-        this.sound.playShopBell();
-        this.callbacks.onSpeedBoost(30, 'Maya — Luna Coffee', 'Velvety double-shot oat latte with cinnamon latte art! (+28% speed boost for 30s)');
+        this.callbacks.onGiveItem('luna-latte');
       },
     });
     this.interactables.push({
@@ -1495,14 +1491,26 @@ export class ShopsBuilder {
         this.callbacks.onShowToast('Vinyl Turntable', `Needle drops onto "${name}" — warm saxophone fills the bookshop.`);
       },
     });
+    let bookPickIdx = 0;
+    const bookPickIds = ['book-architecture', 'book-noir', 'book-meridian', 'book-coffee'];
     this.interactables.push({
       id: 'books-picks',
-      label: () => 'Browse Staff Picks Table',
+      label: () => 'Buy Staff Pick Book',
       position: new THREE.Vector3(-46.2, 1.05, 67.0),
       radius: 2.8,
       onInteract: () => {
-        this.sound.playSwitch();
-        this.callbacks.onShowToast('Staff Picks', 'Featured read: "Architecture of Aurelia Bay" — a photo history of The Grand Meridian & harborfront.');
+        const id = bookPickIds[bookPickIdx % bookPickIds.length];
+        bookPickIdx++;
+        this.callbacks.onGiveItem(id);
+      },
+    });
+    this.interactables.push({
+      id: 'books-buy-vinyl',
+      label: () => 'Buy Vintage Jazz Vinyl LP',
+      position: new THREE.Vector3(-58.8, 1.15, 65.2),
+      radius: 2.9,
+      onInteract: () => {
+        this.callbacks.onGiveItem('jazz-vinyl');
       },
     });
     this.interactables.push({
@@ -1665,8 +1673,7 @@ export class ShopsBuilder {
       position: new THREE.Vector3(46.6, 1.35, 39.6),
       radius: 3.1,
       onInteract: () => {
-        this.sound.playShopBell();
-        this.callbacks.onSpeedBoost(16, 'Starlight Cinema', 'Warm golden popcorn & chilled cherry soda in hand! (+28% speed for 16s)');
+        this.callbacks.onGiveItem('cinema-popcorn');
       },
     });
     const reelNames = ['Midnight Over Aurelia', 'Harbor Noir (1954)', 'Neon Horizon 2099'];
@@ -2047,8 +2054,7 @@ export class ShopsBuilder {
       position: new THREE.Vector3(54.8, 1.35, 67.0),
       radius: 3.4,
       onInteract: () => {
-        this.sound.playShopBell();
-        this.callbacks.onSpeedBoost(30, 'Chef Kenji — Midnight Ramen', 'Rich 18-hour tonkotsu broth with soft-boiled egg & nori (+28% speed for 30s)!');
+        this.callbacks.onGiveItem('tonkotsu-ramen');
       },
     });
     this.interactables.push({
@@ -2057,8 +2063,7 @@ export class ShopsBuilder {
       position: new THREE.Vector3(54.8, 1.35, 69.5),
       radius: 3.0,
       onInteract: () => {
-        this.sound.playShopBell();
-        this.callbacks.onSpeedBoost(25, 'Chef Kenji', 'Fiery chili-sesame miso paired with seared pork gyoza — warms you right up!');
+        this.callbacks.onGiveItem('spicy-miso');
       },
     });
     this.interactables.push({
@@ -2067,8 +2072,7 @@ export class ShopsBuilder {
       position: new THREE.Vector3(54.6, 1.3, 66.0),
       radius: 2.6,
       onInteract: () => {
-        this.sound.playSwitch();
-        this.callbacks.onShowToast('Hojicha Kettle', 'Toasty aromatic roasted green tea poured fresh into a stoneware cup.');
+        this.callbacks.onGiveItem('roasted-tea');
       },
     });
     this.interactables.push({

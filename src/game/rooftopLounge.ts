@@ -50,6 +50,7 @@ export interface RooftopCallbacks {
   onStartWaterslide: () => void;
   onWaterslideSplashdown: (peakMph: number) => void;
   onWaterslideFinish: () => void;
+  onGiveItem: (itemId: string) => void;
 }
 
 export function buildLuxuryRooftopLounge(
@@ -660,7 +661,7 @@ export function buildLuxuryRooftopLounge(
     radius: 3.3,
     onInteract: () => {
       sound.playShopBell();
-      callbacks.onShowToast('Sky Lounge Bar', 'Chilled mango-citrus spritz served! Enjoy the pool, steaming hot tub, and skyline views.');
+      callbacks.onGiveItem('sunset-spritz');
     },
   });
 

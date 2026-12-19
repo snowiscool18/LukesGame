@@ -31,6 +31,7 @@ export interface HotelCallbacks {
   onStartWaterslide: () => void;
   onWaterslideSplashdown: (peakMph: number) => void;
   onWaterslideFinish: () => void;
+  onGiveItem: (itemId: string) => void;
 }
 
 export class HotelBuilder {
@@ -1268,6 +1269,7 @@ export class HotelBuilder {
       onStartWaterslide: () => this.callbacks.onStartWaterslide(),
       onWaterslideSplashdown: (peakMph) => this.callbacks.onWaterslideSplashdown(peakMph),
       onWaterslideFinish: () => this.callbacks.onWaterslideFinish(),
+      onGiveItem: (itemId) => this.callbacks.onGiveItem(itemId),
     });
     this.colliders.push(...this.rooftop.colliders);
     this.ramps.push(...this.rooftop.ramps);

@@ -30,7 +30,7 @@
           <span class="zone-divider">•</span>
           <span id="hud-discoveries">Discovered 1 / 10</span>
           <span class="zone-divider">•</span>
-          <span class="version-pill" data-version>v0.0.21</span>
+          <span class="version-pill" data-version>v0.0.22</span>
         </div>
       </div>
 
@@ -146,14 +146,30 @@
         <div id="toast-text" class="toast-text"></div>
       </div>
 
+      <!-- 9-Slot Item Hotbar (shown while walking/exploring) -->
+      <div id="hotbar-wrap" class="hotbar-wrap hidden">
+        <div id="hotbar-caption" class="hotbar-caption hidden"></div>
+        <div id="hotbar-slots" class="hud-panel hotbar-slots">
+          <button class="hotbar-slot active" data-slot="0" type="button"><span class="hotbar-key">1</span></button>
+          <button class="hotbar-slot" data-slot="1" type="button"><span class="hotbar-key">2</span></button>
+          <button class="hotbar-slot" data-slot="2" type="button"><span class="hotbar-key">3</span></button>
+          <button class="hotbar-slot" data-slot="3" type="button"><span class="hotbar-key">4</span></button>
+          <button class="hotbar-slot" data-slot="4" type="button"><span class="hotbar-key">5</span></button>
+          <button class="hotbar-slot" data-slot="5" type="button"><span class="hotbar-key">6</span></button>
+          <button class="hotbar-slot" data-slot="6" type="button"><span class="hotbar-key">7</span></button>
+          <button class="hotbar-slot" data-slot="7" type="button"><span class="hotbar-key">8</span></button>
+          <button class="hotbar-slot" data-slot="8" type="button"><span class="hotbar-key">9</span></button>
+        </div>
+      </div>
+
       <!-- Bottom Controls Hint Bar -->
       <div id="controls-bar" class="controls-bar hidden">
         <span><kbd>WASD</kbd> Move</span>
         <span><kbd>Shift</kbd> Sprint</span>
-        <span><kbd>Space</kbd> Jump</span>
         <span><kbd>E</kbd> Interact</span>
+        <span><kbd>1-9</kbd> Hotbar</span>
+        <span><kbd>F</kbd> Use Item</span>
         <span><kbd>T</kbd> Time</span>
-        <span><kbd>M</kbd> Audio</span>
         <span><kbd>H</kbd> Menu</span>
       </div>
 
@@ -161,7 +177,7 @@
       <div id="title-overlay" class="title-overlay">
         <div class="title-card">
           <div class="title-eyebrow">
-            SUITE 204 • AURELIA CITY • <span class="version-pill" data-version>v0.0.21</span>
+            SUITE 204 • AURELIA CITY • <span class="version-pill" data-version>v0.0.22</span>
           </div>
           <h1 class="title-heading">The Grand Meridian</h1>
           <p class="title-desc">
@@ -192,7 +208,7 @@
         <div class="pause-card">
           <div class="pause-header">
             <div>
-              <div class="title-eyebrow">PAUSED • <span class="version-pill" data-version>v0.0.21</span></div>
+              <div class="title-eyebrow">PAUSED • <span class="version-pill" data-version>v0.0.22</span></div>
               <h2>The Grand Meridian</h2>
             </div>
             <button id="btn-resume" class="btn-primary">Resume</button>

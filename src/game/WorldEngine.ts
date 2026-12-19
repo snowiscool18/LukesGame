@@ -11,9 +11,10 @@ import { CityBuilder } from './city';
 import { MinimapRenderer } from './minimap';
 import { AABBCollider, DiscoveryItem, Interactable, ZoneInfo } from './types';
 import { DrivableVehicle } from './vehicles';
+import { getItemSvgIcon, HeldItemRenderer, InventoryManager } from './inventory';
 
 const WALK_CONTROLS_HTML =
-  '<span><kbd>WASD</kbd> Move</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Space</kbd> Jump</span><span><kbd>E</kbd> Interact</span><span><kbd>T</kbd> Time</span><span><kbd>M</kbd> Audio</span><span><kbd>H</kbd> Menu</span>';
+  '<span><kbd>WASD</kbd> Move</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>E</kbd> Interact</span><span><kbd>1-9</kbd> Hotbar</span><span><kbd>F</kbd> Use Item</span><span><kbd>T</kbd> Time</span><span><kbd>H</kbd> Menu</span>';
 const DRIVE_CONTROLS_HTML =
   '<span><kbd>WASD</kbd> Drive</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>Space</kbd> Brake</span><span><kbd>C</kbd> Camera</span><span><kbd>F</kbd> Horn</span><span><kbd>E</kbd> Exit Car</span>';
 const CLAW_CONTROLS_HTML =
@@ -35,6 +36,8 @@ export class WorldEngine {
   private readonly hotel: HotelBuilder;
   private readonly city: CityBuilder;
   private readonly minimap: MinimapRenderer;
+  private readonly inventory: InventoryManager;
+  private readonly heldItem: HeldItemRenderer;
 
   private readonly allColliders: AABBCollider[];
   private readonly allInteractables: Interactable[];
@@ -93,6 +96,9 @@ export class WorldEngine {
     interactPrompt: document.getElementById('interact-prompt')!,
     interactKey: document.getElementById('interact-key')!,
     interactLabel: document.getElementById('interact-label')!,
+    hotbarWrap: document.getElementById('hotbar-wrap')!,
+    hotbarCaption: document.getElementById('hotbar-caption')!,
+    hotbarSlots: document.getElementById('hotbar-slots')!,
     drivingHud: document.getElementById('driving-hud')!,
     driveCarName: document.getElementById('drive-car-name')!,
     driveCamBadge: document.getElementById('drive-cam-badge')!,
@@ -153,6 +159,7 @@ export class WorldEngine {
       0.1,
       620
     );
+    this.scene.add(this.camera);
 
     // Subtle cinematic post-processing: crisp high-threshold bloom for sun, neon, headlights & chandelier
     this.composer = new EffectComposer(this.renderer);
@@ -168,6 +175,16 @@ export class WorldEngine {
 
     this.sound = new SoundEngine();
     this.sky = new SkySystem(this.scene, this.renderer);
+
+    this.inventory = new InventoryManager(this.sound, {
+      onShowToast: (speaker, text) => this.showToast(speaker, text),
+      onSpeedBoost: (seconds) => {
+        this.player.coffeeBoostTimer = Math.max(this.player.coffeeBoostTimer, seconds);
+      },
+      onChanged: () => this.renderHotbar(),
+    });
+    this.heldItem = new HeldItemRenderer();
+    this.camera.add(this.heldItem.root);
 
     this.player = new PlayerController(
       canvas,
@@ -193,8 +210,7 @@ export class WorldEngine {
         this.showToast('Sky Lounge', 'Relaxing above Aurelia City. Press SPACE or move to stand up.');
       },
       onGrabCoffee: () => {
-        this.player.coffeeBoostTimer = 25;
-        this.showToast('Meridian Espresso', 'Fresh double espresso! You feel energized (+28% movement speed for 25s).');
+        this.giveHotbarItem('meridian-espresso');
       },
       onStartWaterslide: () => this.enterWaterslide(),
       onWaterslideSplashdown: (peakMph) => {
@@ -205,6 +221,7 @@ export class WorldEngine {
         );
       },
       onWaterslideFinish: () => this.exitWaterslide(),
+      onGiveItem: (itemId) => this.giveHotbarItem(itemId),
     });
 
     this.city = new CityBuilder(this.scene, this.sound, {
@@ -220,13 +237,15 @@ export class WorldEngine {
       onPlayClawMachine: () => this.enterClawMachine(),
       onClawPrizeWon: (prize, totalWon, remaining) => {
         this.unlockDiscovery('claw-prize');
+        this.inventory.addItem(`prize-${prize.id}`, true);
         this.showToast(
           'CLAW MASTER • PRIZE WON!',
           remaining === 0
-            ? `You grabbed the ${prize.name}! Machine cleared (${totalWon} won) — press R to restock!`
-            : `You grabbed the ${prize.name}! (${totalWon} collected, ${remaining} left inside)`
+            ? `Added ${prize.name} to your hotbar! Machine cleared (${totalWon} won) — press R to restock!`
+            : `Added ${prize.name} to your hotbar! (${totalWon} collected, ${remaining} left inside)`
         );
       },
+      onGiveItem: (itemId) => this.giveHotbarItem(itemId),
     });
 
     this.allColliders = [...this.hotel.colliders, ...this.city.colliders];
@@ -238,6 +257,7 @@ export class WorldEngine {
     );
 
     this.bindUI();
+    this.renderHotbar();
     this.renderDiscoveryList();
     this.animate();
   }
@@ -334,6 +354,42 @@ export class WorldEngine {
         const floor = Number(btn.dataset.floor);
         this.hotel.sendElevatorTo(floor);
       });
+    });
+
+    // Hotbar slot clicks (select slot 0..8)
+    this.dom.hotbarSlots.querySelectorAll<HTMLButtonElement>('.hotbar-slot[data-slot]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!this.started || this.paused) return;
+        this.sound.unlock();
+        const idx = Number(btn.dataset.slot);
+        this.inventory.selectSlot(idx);
+      });
+    });
+
+    // Scroll wheel cycles hotbar slots smoothly when walking or sitting
+    window.addEventListener(
+      'wheel',
+      (e) => {
+        if (!this.started || this.paused || this.playingClaw || this.ridingSlide || this.activeVehicle) {
+          return;
+        }
+        if (this.player.mode !== 'walking' && this.player.mode !== 'sitting') return;
+        if (Math.abs(e.deltaY) < 2) return;
+        this.inventory.cycleSlot(e.deltaY > 0 ? 1 : -1);
+      },
+      { passive: true }
+    );
+
+    // Right-click uses active hotbar item (drink/eat/read/squeeze/admire)
+    this.canvas.addEventListener('contextmenu', (e) => {
+      if (this.started && !this.paused && !this.playingClaw && !this.ridingSlide && !this.activeVehicle) {
+        if (this.player.mode === 'walking' || this.player.mode === 'sitting') {
+          e.preventDefault();
+          this.sound.unlock();
+          this.useHeldItem();
+        }
+      }
     });
 
     // Global keyboard shortcuts
@@ -477,16 +533,30 @@ export class WorldEngine {
         );
       }
 
-      // Driving car horn (deep air horn for box trucks & buses)
-      if (e.code === 'KeyF' && this.player.mode === 'driving') {
-        this.sound.playHonk(this.activeVehicle?.heavyHorn ?? false);
+      // Driving car horn (deep air horn for box trucks & buses) or Use Held Hotbar Item
+      if (e.code === 'KeyF') {
+        if (this.player.mode === 'driving') {
+          this.sound.playHonk(this.activeVehicle?.heavyHorn ?? false);
+        } else if (this.player.mode === 'walking' || this.player.mode === 'sitting') {
+          this.useHeldItem();
+        }
       }
 
-      // Elevator floor hotkeys when inside elevator cab
+      // Drop/put away selected hotbar item
+      if (e.code === 'KeyG' && (this.player.mode === 'walking' || this.player.mode === 'sitting')) {
+        this.inventory.dropSelected();
+      }
+
+      // Elevator floor hotkeys inside elevator cab, or Hotbar slot selection 1-9 otherwise!
       if (this.hotel.isPlayerInElevator(this.player.position)) {
         if (e.code === 'Digit1') this.hotel.sendElevatorTo(1);
         if (e.code === 'Digit2') this.hotel.sendElevatorTo(2);
         if (e.code === 'Digit3') this.hotel.sendElevatorTo(3);
+      } else if (e.code.startsWith('Digit') && this.player.mode !== 'driving') {
+        const digit = Number(e.code.slice(5));
+        if (digit >= 1 && digit <= 9) {
+          this.inventory.selectSlot(digit - 1);
+        }
       }
 
       // Cycle time of day
@@ -518,6 +588,7 @@ export class WorldEngine {
     this.dom.hudTopLeft.classList.remove('hidden');
     this.dom.minimapWrap.classList.remove('hidden');
     this.dom.crosshair.classList.remove('hidden');
+    this.dom.hotbarWrap.classList.remove('hidden');
     this.dom.controlsBar.classList.remove('hidden');
     this.dom.eyelid.classList.add('awake');
     this.player.requestPointerLock();
@@ -526,6 +597,59 @@ export class WorldEngine {
       this.player.startGettingUp();
     } else {
       this.showToast('Suite 204', 'Look around your hotel room or out the window. Press SPACE whenever you want to get out of bed.');
+    }
+  }
+
+  private giveHotbarItem(itemId: string): void {
+    const res = this.inventory.addItem(itemId);
+    if (res.ok && res.item) {
+      const slotNum = res.slotIndex + 1;
+      const hint = res.item.consumable
+        ? `Slot ${slotNum} • Press F or Right-Click to ${res.item.useVerb.toLowerCase()} (+28% speed for ${res.item.boostSeconds}s).`
+        : `Slot ${slotNum} • Press F or Right-Click to ${res.item.useVerb.toLowerCase()}!`;
+      this.showToast(`Picked Up: ${res.item.name}`, hint);
+    }
+  }
+
+  private useHeldItem(): void {
+    const res = this.inventory.useSelected();
+    if (res.used && res.animKind) {
+      this.heldItem.triggerUseAnimation(res.animKind);
+    }
+  }
+
+  private renderHotbar(): void {
+    const slots = this.inventory.getSlots();
+    const selIdx = this.inventory.getSelectedIndex();
+    const buttons = this.dom.hotbarSlots.querySelectorAll<HTMLButtonElement>('.hotbar-slot[data-slot]');
+
+    buttons.forEach((btn, i) => {
+      const slot = slots[i];
+      btn.classList.toggle('active', i === selIdx);
+      btn.classList.toggle('has-item', slot !== null);
+
+      if (slot) {
+        btn.title = `${slot.item.name} — [F] ${slot.item.useVerb}`;
+        btn.innerHTML =
+          `<span class="hotbar-key">${i + 1}</span>` +
+          `<span class="hotbar-icon">${getItemSvgIcon(slot.item.icon, slot.item.accent)}</span>` +
+          (slot.count > 1 ? `<span class="hotbar-count">×${slot.count}</span>` : '');
+      } else {
+        btn.title = `Empty slot ${i + 1}`;
+        btn.innerHTML = `<span class="hotbar-key">${i + 1}</span>`;
+      }
+    });
+
+    const activeSlot = slots[selIdx];
+    if (activeSlot) {
+      this.dom.hotbarCaption.innerHTML =
+        `<span>${activeSlot.item.name}</span>` +
+        `<span class="hotbar-caption-verb">[F] ${activeSlot.item.useVerb}</span>`;
+      this.dom.hotbarCaption.classList.remove('hidden');
+      this.heldItem.setItem(activeSlot.item);
+    } else {
+      this.dom.hotbarCaption.classList.add('hidden');
+      this.heldItem.setItem(null);
     }
   }
 
@@ -740,6 +864,7 @@ export class WorldEngine {
       this.player.driveCamMode === 'cockpit' ? 'COCKPIT' : 'CHASE';
     this.dom.drivingHud.classList.remove('hidden');
     this.dom.crosshair.classList.add('hidden');
+    this.dom.hotbarWrap.classList.add('hidden');
     this.dom.interactPrompt.classList.add('hidden');
     this.dom.controlsBar.innerHTML = DRIVE_CONTROLS_HTML;
     this.showToast(
@@ -790,6 +915,7 @@ export class WorldEngine {
 
     this.dom.drivingHud.classList.add('hidden');
     this.dom.crosshair.classList.remove('hidden');
+    this.dom.hotbarWrap.classList.remove('hidden');
     this.dom.controlsBar.innerHTML = WALK_CONTROLS_HTML;
   }
 
@@ -809,6 +935,7 @@ export class WorldEngine {
 
     this.dom.clawHud.classList.remove('hidden');
     this.dom.crosshair.classList.add('hidden');
+    this.dom.hotbarWrap.classList.add('hidden');
     this.dom.interactPrompt.classList.add('hidden');
     this.dom.controlsBar.innerHTML = CLAW_CONTROLS_HTML;
     this.updateClawHud();
@@ -832,6 +959,7 @@ export class WorldEngine {
 
     this.dom.clawHud.classList.add('hidden');
     this.dom.crosshair.classList.remove('hidden');
+    this.dom.hotbarWrap.classList.remove('hidden');
     this.dom.controlsBar.innerHTML = WALK_CONTROLS_HTML;
   }
 
@@ -848,6 +976,7 @@ export class WorldEngine {
 
     this.dom.slideHud.classList.remove('hidden');
     this.dom.crosshair.classList.add('hidden');
+    this.dom.hotbarWrap.classList.add('hidden');
     this.dom.interactPrompt.classList.add('hidden');
     this.dom.splashOverlay.style.opacity = '0';
     this.dom.controlsBar.innerHTML = SLIDE_CONTROLS_HTML;
@@ -868,6 +997,7 @@ export class WorldEngine {
     this.dom.slideHud.classList.add('hidden');
     this.dom.splashOverlay.style.opacity = '0';
     this.dom.crosshair.classList.remove('hidden');
+    this.dom.hotbarWrap.classList.remove('hidden');
     this.dom.controlsBar.innerHTML = WALK_CONTROLS_HTML;
   }
 
@@ -1296,6 +1426,17 @@ export class WorldEngine {
         );
       }
     }
+
+    const showHeld =
+      this.started &&
+      !this.paused &&
+      (this.player.mode === 'walking' || this.player.mode === 'sitting');
+    this.heldItem.update(
+      dt,
+      this.elapsed,
+      Math.hypot(this.player.velocity.x, this.player.velocity.z),
+      showHeld
+    );
 
     this.composer.render();
   };

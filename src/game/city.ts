@@ -61,6 +61,7 @@ export interface CityCallbacks {
   onSpeedBoost: (seconds: number, label: string, detail: string) => void;
   onPlayClawMachine: () => void;
   onClawPrizeWon: (prize: ClawPrizeInfo, totalWon: number, remaining: number) => void;
+  onGiveItem: (itemId: string) => void;
 }
 
 export class CityBuilder {
@@ -104,6 +105,7 @@ export class CityBuilder {
       onSpeedBoost: callbacks.onSpeedBoost,
       onPlayClawMachine: callbacks.onPlayClawMachine,
       onClawPrizeWon: callbacks.onClawPrizeWon,
+      onGiveItem: callbacks.onGiveItem,
     });
 
     this.buildGroundAndStreets();

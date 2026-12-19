@@ -940,6 +940,29 @@ function buildCrownCushion(): THREE.Group {
   return g;
 }
 
+export function createClawPrizeMesh(prizeId: string): THREE.Group {
+  switch (prizeId) {
+    case 'shiba':
+      return buildShibaPlush();
+    case 'teddy':
+      return buildTeddyBear();
+    case 'cyber-cat':
+      return buildCyberCat();
+    case 'alien-octo':
+      return buildAlienOctopus();
+    case 'dino':
+      return buildEmeraldDino();
+    case 'console':
+      return buildRetroConsole();
+    case 'trophy':
+      return buildGoldenTrophy();
+    case 'crown':
+      return buildCrownCushion();
+    default:
+      return buildShibaPlush();
+  }
+}
+
 export class ClawMachineController {
   public readonly group = new THREE.Group();
   public readonly colliders: AABBCollider[] = [];
