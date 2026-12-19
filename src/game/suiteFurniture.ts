@@ -14,6 +14,7 @@ import {
   createWalnutTexture,
 } from './textures';
 import { SoundEngine } from './audio';
+import { buildLuxurySuiteShower } from './suiteShower';
 
 export interface SuiteFurnitureResult {
   colliders: AABBCollider[];
@@ -25,6 +26,8 @@ export interface SuiteFurnitureResult {
   curtainL: THREE.Group;
   curtainR: THREE.Group;
   suiteLight: THREE.PointLight;
+  update: (dt: number, elapsed: number, playerPos: THREE.Vector3) => void;
+  setShowerRunning: (on: boolean) => void;
 }
 
 export interface SuiteFurnitureCallbacks {
@@ -174,8 +177,9 @@ export function buildRoundedSuite204Furniture(
     m.position.set(x, y, z);
     g.add(m);
   };
-  // West, East & North room baseboards + crown molding
-  addMolding(-6.36, y0 + 0.08, 5.1, 0.05, 0.16, 9.0);
+  // West, East & North room baseboards + crown molding (skip West marble shower wall Z ∈ [3.70, 5.32])
+  addMolding(-6.36, y0 + 0.08, 2.19, 0.05, 0.16, 3.02);
+  addMolding(-6.36, y0 + 0.08, 7.54, 0.05, 0.16, 4.12);
   addMolding(6.36, y0 + 0.08, 5.1, 0.05, 0.16, 9.0);
   addMolding(-1.9, y0 + 0.08, 0.7, 8.9, 0.16, 0.05);
   addMolding(5.25, y0 + 0.08, 0.7, 2.25, 0.16, 0.05);
@@ -1071,16 +1075,10 @@ export function buildRoundedSuite204Furniture(
   mirrorGlass.position.set(-6.36, y0 + 1.82, 2.15);
   g.add(mirrorGlass);
 
-  // Brass Rainfall Showerhead inside shower stall
-  const showerArm = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-6.35, y0 + 2.25, 4.55),
-    new THREE.Vector3(-5.95, y0 + 2.25, 4.55),
-    new THREE.Vector3(-5.85, y0 + 2.1, 4.55),
-  ]);
-  g.add(new THREE.Mesh(new THREE.TubeGeometry(showerArm, 12, 0.018, 8, false), brassMat));
-  const rainHead = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.025, 20), brassMat);
-  rainHead.position.set(-5.85, y0 + 2.09, 4.55);
-  g.add(rainHead);
+  // === LUXURY WALK-IN MARBLE RAIN SHOWER ===
+  const shower = buildLuxurySuiteShower(g, y0, sound, callbacks.onShowToast);
+  colliders.push(...shower.colliders);
+  interactables.push(...shower.interactables);
 
   addCol(-6.36, -5.52, y0, y0 + 0.95, 1.28, 3.02);
 
@@ -1127,5 +1125,7 @@ export function buildRoundedSuite204Furniture(
     curtainL,
     curtainR,
     suiteLight,
+    update: shower.update,
+    setShowerRunning: shower.setRunning,
   };
 }

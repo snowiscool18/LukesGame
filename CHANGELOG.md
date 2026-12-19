@@ -2,6 +2,14 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.12 — 2026-12-19
+- **Luxury Suite 204 Walk-In Marble Rain Shower Overhaul** ([src/game/suiteShower.ts](src/game/suiteShower.ts), [src/game/suiteFurniture.ts](src/game/suiteFurniture.ts), [src/game/hotel.ts](src/game/hotel.ts), [src/game/audio.ts](src/game/audio.ts)):
+  - Built a full five-star walk-in shower enclosure with seamless world-space **Calacatta marble tile walls**, **Carrara hex-mosaic waterproof shower pan** (periodic integer tiling with zero wrap overlap), beveled marble curbs, vertical brushed-brass Schluter edge trims, and split bathroom baseboards.
+  - Added a detailed **slotted brushed-brass floor drain** featuring a dark recessed sump well, beveled outer bezel frame, 4 tiny corner screws, 6 parallel grate slats with central spine bar, and animated expanding splash ripples.
+  - Built a real **3D recessed illuminated shampoo niche** with warm LED strip lighting, 3 labeled lathe-turned apothecary pump bottles (`Shampoo`, `Conditioner`, `Body Wash`), a slatted teakwood soap tray with soap bar, and a natural sea sponge, plus a **cantilevered honed marble corner spa bench** with stacked folded washcloths.
+  - Upgraded plumbing & glass hardware with an oversized domed **brushed-brass rainfall canopy** (30 silicone spray jets), **thermostatic mixer valve** with rotating temperature lever and hot/cold dots, **handheld shower wand on a slide rail** with drooping catenary metallic hose, low-iron frameless tempered glass with U-clamps & diagonal stabilizer bar, exterior towel bar with draped hotel towel, overhead canopy light, and plush woven bath mat.
+  - Added **interactive running water (`E`)** with 44 shimmering falling rain streaks, rising warm steam puffs, wet-floor roughness sheen transition, drain ripples, and spatialized Web Audio filtered rain spray noise (`updateShower`).
+
 ## v0.0.11 — 2026-12-19
 - **Hotel Lobby Checkered Marble Floor Z-Fighting Fix** ([src/game/city.ts](src/game/city.ts)):
   - Split the hotel block's city sidewalk slab (`[-24, 24] × [-20, 14]`) into 4 disjoint perimeter aprons surrounding the hotel footprint (`[-16, 16] × [-16, 10]`) with proportionally scaled concrete tiling and bump maps, completely eliminating the coplanar `y = 0.0` overlap that caused sidewalk stripes to flicker through the lobby's black-and-cream checkered marble floor while keeping the granite curb coping and all lobby fixtures flush at `y = 0.0`.

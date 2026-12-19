@@ -12,6 +12,7 @@ export class SoundEngine {
   private engineSubOsc: OscillatorNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
+  private showerGain: GainNode | null = null;
   private enabled = true;
   private initialized = false;
 
@@ -120,6 +121,31 @@ export class SoundEngine {
     this.engineGain.connect(this.masterGain);
     this.engineOsc.start();
     this.engineSubOsc.start();
+
+    // Spatialized luxury rain shower spray loop (filtered white noise)
+    const showerBufSize = this.ctx.sampleRate * 2;
+    const showerBuffer = this.ctx.createBuffer(1, showerBufSize, this.ctx.sampleRate);
+    const showerData = showerBuffer.getChannelData(0);
+    for (let i = 0; i < showerBufSize; i++) {
+      showerData[i] = (Math.random() * 2 - 1) * 0.6;
+    }
+    const showerSrc = this.ctx.createBufferSource();
+    showerSrc.buffer = showerBuffer;
+    showerSrc.loop = true;
+    const showerBand = this.ctx.createBiquadFilter();
+    showerBand.type = 'bandpass';
+    showerBand.frequency.value = 1650;
+    showerBand.Q.value = 0.45;
+    const showerLow = this.ctx.createBiquadFilter();
+    showerLow.type = 'lowpass';
+    showerLow.frequency.value = 4800;
+    this.showerGain = this.ctx.createGain();
+    this.showerGain.gain.value = 0.0;
+    showerSrc.connect(showerBand);
+    showerBand.connect(showerLow);
+    showerLow.connect(this.showerGain);
+    this.showerGain.connect(this.masterGain);
+    showerSrc.start();
   }
 
   public isEnabled(): boolean {
@@ -146,6 +172,13 @@ export class SoundEngine {
     this.fountainGain.gain.setTargetAtTime(fountainLevel, now, 0.25);
 
     this.elevatorGain.gain.setTargetAtTime(elevatorMoving ? 0.055 : 0, now, 0.18);
+  }
+
+  public updateShower(running: boolean, distToShower: number): void {
+    if (!this.ctx || !this.showerGain) return;
+    const now = this.ctx.currentTime;
+    const target = running && this.enabled ? Math.max(0, 1 - distToShower / 10.5) * 0.14 : 0;
+    this.showerGain.gain.setTargetAtTime(target, now, 0.2);
   }
 
   public updateEngine(active: boolean, speedRatio: number, accelerating: boolean): void {

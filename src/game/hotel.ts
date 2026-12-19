@@ -80,6 +80,8 @@ export class HotelBuilder {
   private conciergeArmR!: THREE.Object3D;
   private rooftop!: RooftopResult;
   private marqueeGlowMats: THREE.MeshStandardMaterial[] = [];
+  private updateSuiteFurniture!: (dt: number, elapsed: number, playerPos: THREE.Vector3) => void;
+  public setSuiteShowerRunning!: (on: boolean) => void;
 
   private readonly sound: SoundEngine;
   private readonly callbacks: HotelCallbacks;
@@ -692,19 +694,7 @@ export class HotelBuilder {
     this.addBox(-3.62, -3.42, y0 + 2.5, yTop, 3.0, 4.4, creamWall, true);
     this.addBox(-6.4, -3.42, y0, yTop, 5.3, 5.5, creamWall, true);
 
-    // Frameless glass shower divider with brass trim rail
-    const showerGlass = new THREE.MeshPhysicalMaterial({
-      color: '#cfeaf7',
-      transparent: true,
-      opacity: 0.28,
-      roughness: 0.05,
-      clearcoat: 1.0,
-      envMapIntensity: 1.35,
-    });
-    this.addBox(-6.35, -4.7, y0, y0 + 2.35, 3.7, 3.76, showerGlass, true);
-    this.addBox(-6.35, -4.68, y0 + 2.35, y0 + 2.4, 3.68, 3.78, brass, false);
-
-    // === SCULPTED ROUNDED LUXURY FURNITURE FOR SUITE 204 ===
+    // === SCULPTED ROUNDED LUXURY FURNITURE & WALK-IN SHOWER FOR SUITE 204 ===
     const suiteFurn = buildRoundedSuite204Furniture(this.group, y0, this.sound, {
       onSleepInBed: () => this.callbacks.onSleepInBed(),
       onShowToast: (speaker, text) => this.callbacks.onShowToast(speaker, text),
@@ -724,6 +714,8 @@ export class HotelBuilder {
     this.curtainL = suiteFurn.curtainL;
     this.curtainR = suiteFurn.curtainR;
     this.suiteLight = suiteFurn.suiteLight;
+    this.updateSuiteFurniture = suiteFurn.update;
+    this.setSuiteShowerRunning = suiteFurn.setShowerRunning;
 
     // Suppress unused whiteMat warning
     void whiteMat;
@@ -1350,6 +1342,7 @@ export class HotelBuilder {
     for (const m of this.marqueeGlowMats) {
       m.emissiveIntensity = glowBoost;
     }
+    this.updateSuiteFurniture(dt, elapsed, playerPos);
     this.rooftop.update(dt, elapsed, playerPos, nightFactor);
   }
 
