@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AABBCollider, RampCollider, SurfaceType } from './types';
 
-export type PlayerMode = 'bed' | 'getting_up' | 'walking' | 'sitting';
+export type PlayerMode = 'bed' | 'getting_up' | 'walking' | 'sitting' | 'driving';
 
 export interface BedPose {
   eyePos: THREE.Vector3;
@@ -22,6 +22,12 @@ export class PlayerController {
   public currentSurface: SurfaceType = 'wood';
   public isSprinting = false;
   public coffeeBoostTimer = 0;
+
+  // Driving camera look state
+  public driveLookYaw = 0;
+  public driveLookPitch = -0.04;
+  public driveLookIdleTime = 0;
+  public driveCamMode: 'cockpit' | 'chase' = 'cockpit';
 
   private readonly radius = 0.36;
   private readonly height = 1.72;
@@ -65,6 +71,31 @@ export class PlayerController {
     this.onWakeComplete = onWakeComplete;
     this.placeInBed();
     this.bindInputs();
+  }
+
+  public isKeyDown(code: string): boolean {
+    return this.keys.has(code);
+  }
+
+  public enterDriving(): void {
+    this.mode = 'driving';
+    this.velocity.set(0, 0, 0);
+    this.driveLookYaw = 0;
+    this.driveLookPitch = -0.04;
+    this.driveLookIdleTime = 0;
+  }
+
+  public exitDriving(pos: THREE.Vector3, yaw: number): void {
+    this.mode = 'walking';
+    this.position.copy(pos);
+    this.yaw = yaw;
+    this.pitch = -0.04;
+    this.velocity.set(0, 0, 0);
+    this.grounded = true;
+  }
+
+  public canStandAt(x: number, z: number, y: number, colliders: AABBCollider[]): boolean {
+    return !this.collidesHorizontal(x, z, y, colliders);
   }
 
   public placeInBed(): void {
@@ -175,6 +206,21 @@ export class PlayerController {
   }
 
   public applyLookDelta(dx: number, dy: number, sensitivity: number): void {
+    if (this.mode === 'driving') {
+      this.driveLookYaw -= dx * sensitivity;
+      this.driveLookPitch -= dy * sensitivity;
+      this.driveLookIdleTime = 0;
+      if (this.driveCamMode === 'cockpit') {
+        this.driveLookYaw = THREE.MathUtils.clamp(this.driveLookYaw, -1.65, 1.65);
+      } else {
+        // Wrap smoothly around the car in chase cam
+        while (this.driveLookYaw > Math.PI) this.driveLookYaw -= Math.PI * 2;
+        while (this.driveLookYaw < -Math.PI) this.driveLookYaw += Math.PI * 2;
+      }
+      this.driveLookPitch = THREE.MathUtils.clamp(this.driveLookPitch, -0.38, 0.55);
+      return;
+    }
+
     this.yaw -= dx * sensitivity;
     this.pitch -= dy * sensitivity;
 
@@ -202,6 +248,13 @@ export class PlayerController {
     const safeDt = Math.min(dt, 0.05);
     if (this.coffeeBoostTimer > 0) {
       this.coffeeBoostTimer = Math.max(0, this.coffeeBoostTimer - safeDt);
+    }
+
+    if (this.mode === 'driving') {
+      if (!paused) {
+        this.driveLookIdleTime += safeDt;
+      }
+      return;
     }
 
     if (paused) {

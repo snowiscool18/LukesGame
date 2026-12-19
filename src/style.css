@@ -410,6 +410,98 @@ kbd {
   color: var(--text-main);
 }
 
+/* Driving Speedometer HUD */
+.driving-hud {
+  position: fixed;
+  right: 22px;
+  bottom: 72px;
+  width: 212px;
+  padding: 12px 15px;
+  z-index: 12;
+  pointer-events: none;
+  border-color: rgba(240, 194, 107, 0.34);
+}
+
+.drive-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.drive-car-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-main);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drive-cam-badge {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+  background: var(--gold-soft);
+  border: 1px solid rgba(240, 194, 107, 0.35);
+  border-radius: 5px;
+  padding: 2px 5px;
+  flex-shrink: 0;
+}
+
+.drive-speed-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.drive-speed {
+  font-size: 38px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+}
+
+.drive-unit-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.drive-unit {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.drive-gear {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--accent-green);
+}
+
+.drive-bar-track {
+  margin-top: 8px;
+  height: 5px;
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.drive-bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6be5a4, #f0c26b 70%, #ff6b6b);
+  transition: width 0.08s linear;
+}
+
 /* Title / Wake-up Overlay */
 .title-overlay {
   position: fixed;

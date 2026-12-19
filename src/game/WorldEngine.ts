@@ -10,6 +10,12 @@ import { HotelBuilder } from './hotel';
 import { CityBuilder } from './city';
 import { MinimapRenderer } from './minimap';
 import { AABBCollider, DiscoveryItem, Interactable, ZoneInfo } from './types';
+import { DrivableVehicle } from './vehicles';
+
+const WALK_CONTROLS_HTML =
+  '<span><kbd>WASD</kbd> Move</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Space</kbd> Jump</span><span><kbd>E</kbd> Interact</span><span><kbd>T</kbd> Time</span><span><kbd>M</kbd> Audio</span><span><kbd>H</kbd> Menu</span>';
+const DRIVE_CONTROLS_HTML =
+  '<span><kbd>WASD</kbd> Drive</span><span><kbd>Shift</kbd> Turbo</span><span><kbd>Space</kbd> Brake</span><span><kbd>C</kbd> Camera</span><span><kbd>F</kbd> Horn</span><span><kbd>E</kbd> Exit Car</span>';
 
 export class WorldEngine {
   private readonly canvas: HTMLCanvasElement;
@@ -33,6 +39,9 @@ export class WorldEngine {
   private paused = false;
   private minimapVisible = true;
   private activeInteractable: Interactable | null = null;
+  private activeVehicle: DrivableVehicle | null = null;
+  private pendingVehiclePrompt: DrivableVehicle | null = null;
+  private readonly chaseCamPos = new THREE.Vector3();
   private currentZoneId = '';
   private clock = new THREE.Clock();
   private elapsed = 0;
@@ -45,6 +54,7 @@ export class WorldEngine {
     { id: 'lobby', title: 'Visit The Grand Meridian Lobby', unlocked: false },
     { id: 'city-street', title: 'Step outside into Aurelia City', unlocked: false },
     { id: 'downtown-shop', title: 'Step inside one of Aurelia’s 8 downtown shops', unlocked: false },
+    { id: 'drive-car', title: 'Drive a car through Aurelia City', unlocked: false },
     { id: 'central-park', title: 'Explore Central Meridian Park Fountain', unlocked: false },
     { id: 'harbor-pier', title: 'Walk out onto Aurelia Harbor Pier', unlocked: false },
     { id: 'rooftop', title: 'Watch the skyline from the Rooftop Lounge', unlocked: false },
@@ -69,6 +79,12 @@ export class WorldEngine {
     interactPrompt: document.getElementById('interact-prompt')!,
     interactKey: document.getElementById('interact-key')!,
     interactLabel: document.getElementById('interact-label')!,
+    drivingHud: document.getElementById('driving-hud')!,
+    driveCarName: document.getElementById('drive-car-name')!,
+    driveCamBadge: document.getElementById('drive-cam-badge')!,
+    driveSpeed: document.getElementById('drive-speed')!,
+    driveGear: document.getElementById('drive-gear')!,
+    driveSpeedBar: document.getElementById('drive-speed-bar')!,
     elevatorHud: document.getElementById('elevator-hud')!,
     toastBanner: document.getElementById('toast-banner')!,
     toastSpeaker: document.getElementById('toast-speaker')!,
@@ -207,6 +223,9 @@ export class WorldEngine {
     });
 
     this.dom.btnReturnRoom.addEventListener('click', () => {
+      if (this.activeVehicle) {
+        this.exitVehicle();
+      }
       this.setPaused(false);
       this.player.placeInBed();
       this.dom.eyelid.classList.remove('awake');
@@ -277,13 +296,37 @@ export class WorldEngine {
         return;
       }
 
-      // Interact key
+      // Interact / enter & exit car key
       if (e.code === 'KeyE') {
-        if (this.player.mode === 'sitting') {
+        if (this.player.mode === 'driving') {
+          this.exitVehicle();
+        } else if (this.player.mode === 'sitting') {
           this.player.standUpFromSeat();
+        } else if (this.pendingVehiclePrompt) {
+          this.enterVehicle(this.pendingVehiclePrompt);
         } else if (this.activeInteractable) {
           this.activeInteractable.onInteract();
         }
+      }
+
+      // Driving camera view toggle (Cockpit <-> Chase)
+      if (e.code === 'KeyC' && this.player.mode === 'driving' && this.activeVehicle) {
+        this.player.driveCamMode = this.player.driveCamMode === 'cockpit' ? 'chase' : 'cockpit';
+        this.player.driveLookYaw = 0;
+        this.player.driveLookPitch = this.player.driveCamMode === 'cockpit' ? -0.04 : -0.14;
+        this.dom.driveCamBadge.textContent =
+          this.player.driveCamMode === 'cockpit' ? 'COCKPIT' : 'CHASE';
+        this.showToast(
+          this.activeVehicle.displayName,
+          this.player.driveCamMode === 'cockpit'
+            ? 'Switched to first-person Cockpit View.'
+            : 'Switched to third-person Chase Camera.'
+        );
+      }
+
+      // Driving car horn
+      if (e.code === 'KeyF' && this.player.mode === 'driving') {
+        this.sound.playHonk();
       }
 
       // Elevator floor hotkeys when inside elevator cab
@@ -521,10 +564,87 @@ export class WorldEngine {
     }, 4600);
   }
 
+  private enterVehicle(v: DrivableVehicle): void {
+    this.activeVehicle = v;
+    this.pendingVehiclePrompt = null;
+    this.activeInteractable = null;
+    this.city.takeControlOfVehicle(v);
+    this.player.enterDriving();
+    this.sound.playCarDoor(true);
+    this.unlockDiscovery('drive-car');
+
+    // Initialize chase camera cleanly behind the vehicle
+    const fwdX = Math.sin(v.heading);
+    const fwdZ = Math.cos(v.heading);
+    this.chaseCamPos.set(
+      v.group.position.x - fwdX * v.chaseDist,
+      v.group.position.y + v.chaseHeight,
+      v.group.position.z - fwdZ * v.chaseDist
+    );
+
+    this.dom.driveCarName.textContent = v.displayName;
+    this.dom.driveCamBadge.textContent =
+      this.player.driveCamMode === 'cockpit' ? 'COCKPIT' : 'CHASE';
+    this.dom.drivingHud.classList.remove('hidden');
+    this.dom.crosshair.classList.add('hidden');
+    this.dom.interactPrompt.classList.add('hidden');
+    this.dom.controlsBar.innerHTML = DRIVE_CONTROLS_HTML;
+    this.showToast(
+      v.displayName,
+      'WASD to drive • Shift turbo • Space brake • F horn • C camera • E to exit'
+    );
+  }
+
+  private exitVehicle(): void {
+    const v = this.activeVehicle;
+    if (!v) return;
+
+    const px = v.group.position.x;
+    const pz = v.group.position.z;
+    const h = v.heading;
+    const fwdX = Math.sin(h);
+    const fwdZ = Math.cos(h);
+    const leftX = Math.cos(h);
+    const leftZ = -Math.sin(h);
+    const sideDist = v.width * 0.5 + 1.05;
+    const endDist = v.length * 0.5 + 1.1;
+
+    const candidates: [number, number][] = [
+      [px + leftX * sideDist, pz + leftZ * sideDist],
+      [px - leftX * sideDist, pz - leftZ * sideDist],
+      [px - fwdX * endDist, pz - fwdZ * endDist],
+      [px + fwdX * endDist, pz + fwdZ * endDist],
+    ];
+
+    this.city.parkVehicle(v);
+
+    let exitX = candidates[0][0];
+    let exitZ = candidates[0][1];
+    for (const [cx, cz] of candidates) {
+      if (this.player.canStandAt(cx, cz, 0.05, this.allColliders)) {
+        exitX = cx;
+        exitZ = cz;
+        break;
+      }
+    }
+
+    this.activeVehicle = null;
+    this.sound.updateEngine(false, 0, false);
+    this.sound.playCarDoor(false);
+    this.player.exitDriving(new THREE.Vector3(exitX, 0.04, exitZ), h + Math.PI);
+    this.camera.fov = 68;
+    this.camera.updateProjectionMatrix();
+
+    this.dom.drivingHud.classList.add('hidden');
+    this.dom.crosshair.classList.remove('hidden');
+    this.dom.controlsBar.innerHTML = WALK_CONTROLS_HTML;
+  }
+
   private updateInteractables(): void {
     if (!this.started || this.paused) {
       this.dom.interactPrompt.classList.add('hidden');
       this.dom.crosshair.classList.remove('interactive');
+      this.pendingVehiclePrompt = null;
       return;
     }
 
@@ -534,6 +654,7 @@ export class WorldEngine {
       this.dom.interactPrompt.classList.remove('hidden');
       this.dom.crosshair.classList.remove('interactive');
       this.activeInteractable = null;
+      this.pendingVehiclePrompt = null;
       return;
     }
 
@@ -543,12 +664,15 @@ export class WorldEngine {
       this.dom.interactPrompt.classList.remove('hidden');
       this.dom.crosshair.classList.remove('interactive');
       this.activeInteractable = null;
+      this.pendingVehiclePrompt = null;
       return;
     }
 
-    if (this.player.mode !== 'walking') {
+    if (this.player.mode === 'driving' || this.player.mode !== 'walking') {
       this.dom.interactPrompt.classList.add('hidden');
+      this.dom.crosshair.classList.remove('interactive');
       this.activeInteractable = null;
+      this.pendingVehiclePrompt = null;
       return;
     }
 
@@ -578,13 +702,41 @@ export class WorldEngine {
       }
     }
 
-    this.activeInteractable = best;
-    if (best) {
+    // Also evaluate nearest drivable vehicle (parked or traffic!)
+    const nearCar = this.city.findNearestDrivableVehicle(camPos, camDir);
+    let carScore = Infinity;
+    if (nearCar) {
+      const carDist = Math.hypot(
+        nearCar.group.position.x - camPos.x,
+        nearCar.group.position.z - camPos.z
+      );
+      toTarget
+        .set(
+          nearCar.group.position.x - camPos.x,
+          nearCar.group.position.y + 0.9 - camPos.y,
+          nearCar.group.position.z - camPos.z
+        )
+        .normalize();
+      carScore = carDist - camDir.dot(toTarget) * 1.4;
+    }
+
+    if (nearCar && carScore < bestScore) {
+      this.pendingVehiclePrompt = nearCar;
+      this.activeInteractable = null;
+      this.dom.interactKey.textContent = 'E';
+      this.dom.interactLabel.textContent = `Drive ${nearCar.displayName}`;
+      this.dom.interactPrompt.classList.remove('hidden');
+      this.dom.crosshair.classList.add('interactive');
+    } else if (best) {
+      this.pendingVehiclePrompt = null;
+      this.activeInteractable = best;
       this.dom.interactKey.textContent = best.keyHint ?? 'E';
       this.dom.interactLabel.textContent = best.label();
       this.dom.interactPrompt.classList.remove('hidden');
       this.dom.crosshair.classList.add('interactive');
     } else {
+      this.pendingVehiclePrompt = null;
+      this.activeInteractable = null;
       this.dom.interactPrompt.classList.add('hidden');
       this.dom.crosshair.classList.remove('interactive');
     }
@@ -605,6 +757,87 @@ export class WorldEngine {
       !this.started || this.paused,
       this.elapsed
     );
+
+    // Driving physics, cockpit/chase camera, engine sound & speedometer HUD
+    const driving = this.activeVehicle !== null;
+    if (this.activeVehicle) {
+      const v = this.activeVehicle;
+      const throttle = this.paused
+        ? 0
+        : (this.player.isKeyDown('KeyW') || this.player.isKeyDown('ArrowUp') ? 1 : 0) -
+          (this.player.isKeyDown('KeyS') || this.player.isKeyDown('ArrowDown') ? 1 : 0);
+      const steer = this.paused
+        ? 0
+        : (this.player.isKeyDown('KeyA') || this.player.isKeyDown('ArrowLeft') ? 1 : 0) -
+          (this.player.isKeyDown('KeyD') || this.player.isKeyDown('ArrowRight') ? 1 : 0);
+      const brake = !this.paused && this.player.isKeyDown('Space');
+      const boost =
+        !this.paused &&
+        (this.player.isKeyDown('ShiftLeft') || this.player.isKeyDown('ShiftRight'));
+
+      if (!this.paused) {
+        this.city.updateDrivenVehicle(v, { throttle, steer, brake, boost }, dt, this.allColliders);
+      }
+
+      this.player.position.copy(v.group.position);
+      this.player.yaw = v.heading + Math.PI;
+
+      // Gentle auto-center of cockpit gaze while cruising forward
+      if (Math.abs(v.curSpeed) > 4.0 && this.player.driveLookIdleTime > 1.8) {
+        this.player.driveLookYaw = THREE.MathUtils.lerp(
+          this.player.driveLookYaw,
+          0,
+          Math.min(1, dt * 3.2)
+        );
+      }
+
+      const speedRatio = Math.abs(v.curSpeed) / v.maxSpeed;
+      if (this.player.driveCamMode === 'cockpit') {
+        const eyeWorld = v.driverEyeLocal.clone().applyMatrix4(v.group.matrixWorld);
+        const vib = Math.sin(this.elapsed * 32) * Math.min(0.006, speedRatio * 0.005);
+        this.camera.position.set(eyeWorld.x, eyeWorld.y + vib, eyeWorld.z);
+        this.camera.rotation.order = 'YXZ';
+        this.camera.rotation.y = v.heading + Math.PI + this.player.driveLookYaw;
+        this.camera.rotation.x = this.player.driveLookPitch;
+        this.camera.rotation.z = -v.steerAngle * speedRatio * 0.03;
+      } else {
+        const camAngle = v.heading + this.player.driveLookYaw;
+        const desired = new THREE.Vector3(
+          v.group.position.x - Math.sin(camAngle) * v.chaseDist,
+          Math.max(1.2, v.group.position.y + v.chaseHeight - Math.sin(this.player.driveLookPitch) * 2.1),
+          v.group.position.z - Math.cos(camAngle) * v.chaseDist
+        );
+        this.chaseCamPos.lerp(desired, Math.min(1, dt * 8.5));
+        this.camera.position.copy(this.chaseCamPos);
+        this.camera.lookAt(
+          v.group.position.x + Math.sin(v.heading) * 2.2,
+          v.group.position.y + (v.kind === 'bus' ? 1.85 : 1.05),
+          v.group.position.z + Math.cos(v.heading) * 2.2
+        );
+      }
+
+      const targetFov = 68 + Math.min(11, speedRatio * 11);
+      if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 6));
+        this.camera.updateProjectionMatrix();
+      }
+
+      this.sound.updateEngine(!this.paused, speedRatio, throttle > 0);
+
+      const mph = Math.round(Math.abs(v.curSpeed) * 2.237);
+      this.dom.driveSpeed.textContent = String(mph);
+      const gear =
+        brake || Math.abs(v.curSpeed) < 0.2
+          ? 'P'
+          : v.curSpeed < -0.2
+            ? 'R'
+            : String(Math.min(5, 1 + Math.floor(speedRatio * 4.5)));
+      this.dom.driveGear.textContent = gear;
+      this.dom.driveSpeedBar.style.width = `${Math.min(100, Math.round(speedRatio * 100))}%`;
+    } else {
+      this.sound.updateEngine(false, 0, false);
+    }
+
     this.hotel.update(dt, this.elapsed, this.player.position, this.sky.nightFactor);
     this.hotel.updateWater(
       this.elapsed,
@@ -614,7 +847,7 @@ export class WorldEngine {
       this.sky.zenithColor,
       this.sky.nightFactor
     );
-    this.city.update(dt, this.elapsed, this.player.position, this.sky.nightFactor);
+    this.city.update(dt, this.elapsed, this.player.position, this.sky.nightFactor, driving);
     this.city.updateWater(
       this.elapsed,
       this.sky.sunDir,
@@ -627,13 +860,21 @@ export class WorldEngine {
     // Zone detection & ambient sound crossfade
     const zone = this.detectZone(this.player.position);
     const distFountain = this.player.position.distanceTo(this.city.fountainCenter);
-    this.sound.updateAmbience(zone.indoor, distFountain, this.hotel.elevatorMoving);
+    this.sound.updateAmbience(
+      driving ? false : zone.indoor,
+      distFountain,
+      this.hotel.elevatorMoving
+    );
 
-    if (this.started && this.player.mode === 'walking' && zone.id !== this.currentZoneId) {
+    if (
+      this.started &&
+      (this.player.mode === 'walking' || this.player.mode === 'driving') &&
+      zone.id !== this.currentZoneId
+    ) {
       const prevId = this.currentZoneId;
       this.currentZoneId = zone.id;
       this.dom.hudZone.textContent = zone.name;
-      this.dom.hudFloor.textContent = zone.floorLabel;
+      this.dom.hudFloor.textContent = driving ? 'Driving' : zone.floorLabel;
       if (zone.discoveryId) {
         this.unlockDiscovery(zone.discoveryId);
       }

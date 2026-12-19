@@ -25,9 +25,9 @@
           <span class="zone-divider">•</span>
           <span id="hud-period">Morning</span>
           <span class="zone-divider">•</span>
-          <span id="hud-discoveries">Discovered 1 / 7</span>
+          <span id="hud-discoveries">Discovered 1 / 8</span>
           <span class="zone-divider">•</span>
-          <span class="version-pill" data-version>v0.0.9</span>
+          <span class="version-pill" data-version>v0.0.10</span>
         </div>
       </div>
 
@@ -64,6 +64,24 @@
         <span id="interact-label">Get Out of Bed</span>
       </div>
 
+      <!-- Driving Speedometer HUD (shown when inside a car) -->
+      <div id="driving-hud" class="hud-panel driving-hud hidden">
+        <div class="drive-top-row">
+          <span id="drive-car-name" class="drive-car-name">Meridian GT Coupe</span>
+          <span id="drive-cam-badge" class="drive-cam-badge">COCKPIT</span>
+        </div>
+        <div class="drive-speed-row">
+          <span id="drive-speed" class="drive-speed">0</span>
+          <div class="drive-unit-col">
+            <span class="drive-unit">MPH</span>
+            <span id="drive-gear" class="drive-gear">P</span>
+          </div>
+        </div>
+        <div class="drive-bar-track">
+          <div id="drive-speed-bar" class="drive-bar-fill"></div>
+        </div>
+      </div>
+
       <!-- Elevator Floor Picker (shown when inside elevator) -->
       <div id="elevator-hud" class="hud-panel elevator-hud hidden">
         <div class="elevator-title">ELEVATOR — SELECT FLOOR</div>
@@ -80,7 +98,7 @@
         <div id="toast-text" class="toast-text"></div>
       </div>
 
-      <!-- Bottom-left Controls Hint Bar -->
+      <!-- Bottom Controls Hint Bar -->
       <div id="controls-bar" class="controls-bar hidden">
         <span><kbd>WASD</kbd> Move</span>
         <span><kbd>Shift</kbd> Sprint</span>
@@ -95,7 +113,7 @@
       <div id="title-overlay" class="title-overlay">
         <div class="title-card">
           <div class="title-eyebrow">
-            SUITE 204 • AURELIA CITY • <span class="version-pill" data-version>v0.0.9</span>
+            SUITE 204 • AURELIA CITY • <span class="version-pill" data-version>v0.0.10</span>
           </div>
           <h1 class="title-heading">The Grand Meridian</h1>
           <p class="title-desc">
@@ -126,7 +144,7 @@
         <div class="pause-card">
           <div class="pause-header">
             <div>
-              <div class="title-eyebrow">PAUSED • <span class="version-pill" data-version>v0.0.9</span></div>
+              <div class="title-eyebrow">PAUSED • <span class="version-pill" data-version>v0.0.10</span></div>
               <h2>The Grand Meridian</h2>
             </div>
             <button id="btn-resume" class="btn-primary">Resume</button>

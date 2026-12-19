@@ -2,6 +2,16 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.10 — 2026-12-19
+- **Finished Detailed Shop Interiors & 33 Interactions** ([src/game/shopDecor.ts](src/game/shopDecor.ts), [src/game/shops.ts](src/game/shops.ts)):
+  - Rebuilt all 8 walk-in downtown shops with rounded furniture, baseboards, crown molding, welcome mats, pendant lamps, framed posters, custom canvas signage/menus/book spines/arcade CRT screens/movie stills, extra patrons, and animated details (spinning vinyl turntable in Metro Books, rotating copper bean roaster in Luna Coffee, swaying paper lanterns & rising stockpot steam in Midnight Ramen).
+  - Polished Galleria Boutique with a gold-framed center glass vitrine and relocated desk along the East wall, Apex Arcade with a framed steel-claw prize machine and raised `FREE PLAY • PRIZES` sign, Luna Coffee with framed origin posters, and Midnight Ramen with non-overlapping indigo Noren curtains, menu board, and spaced lanterns.
+  - Expanded interactive props to **33 total interactions** across all 8 shops (4–5 per shop) and disabled automatic doors/bells/waves while driving past.
+- **Fully Drivable Vehicles & Cockpit Mode** ([src/game/vehicles.ts](src/game/vehicles.ts), [src/game/city.ts](src/game/city.ts), [src/game/physics.ts](src/game/physics.ts), [src/game/audio.ts](src/game/audio.ts), [src/game/WorldEngine.ts](src/game/WorldEngine.ts), [index.html](index.html), [src/style.css](src/style.css)):
+  - Replaced inline vehicle geometry with open transparent-cabin drivable vehicles (`sedan`, `taxi`, `coupe`, `bus`) featuring slim A/B/C pillars, bucket seats, rotating steering wheels, glowing RPM/MPH gauges, `AURELIA NAV` dash displays, rear coupe spoilers, taxi roof signs, license plates, front steering pivots, and bright alloy wheels with cross spokes.
+  - Spawned 5 curbside parked drivable cars (including *Aurelia Cab #402*, *Meridian GT Coupe*, *Pearl Executive Sedan*, *Emerald GT Coupe*, and *Harbor Cruiser Sedan*) and upgraded all moving city traffic cars to be enterable (`E`), with AI traffic yielding to the player and stopped cars.
+  - Added smooth arcade driving physics with curb height lerping, 2-circle collision checks, brake taillight glow, safe multi-side exit checks, **`C`** Cockpit ↔ Chase camera toggle, **`F`** car horn, continuous Web Audio engine synth & door SFX, frosted-glass `#driving-hud` speedometer/gear panel, and the 8th exploration discovery (`drive-car`).
+
 ## v0.0.9 — 2026-12-18
 - **Realistic Anatomical 3D Human Character Overhaul** ([src/game/humans.ts](src/game/humans.ts), [src/game/rooftopLounge.ts](src/game/rooftopLounge.ts), [src/game/hotel.ts](src/game/hotel.ts), [src/game/shops.ts](src/game/shops.ts), [src/game/city.ts](src/game/city.ts)):
   - Built a dedicated procedural anatomical 3D character engine (`src/game/humans.ts`) replacing every blocky box/cylinder NPC across the entire world with smooth, continuous, properly proportioned human geometry.

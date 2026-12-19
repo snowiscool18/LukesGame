@@ -8,6 +8,10 @@ export class SoundEngine {
   private fountainGain: GainNode | null = null;
   private elevatorOsc: OscillatorNode | null = null;
   private elevatorGain: GainNode | null = null;
+  private engineOsc: OscillatorNode | null = null;
+  private engineSubOsc: OscillatorNode | null = null;
+  private engineFilter: BiquadFilterNode | null = null;
+  private engineGain: GainNode | null = null;
   private enabled = true;
   private initialized = false;
 
@@ -97,6 +101,25 @@ export class SoundEngine {
     this.elevatorOsc.connect(this.elevatorGain);
     this.elevatorGain.connect(this.masterGain);
     this.elevatorOsc.start();
+
+    // Drivable car continuous engine synthesizer
+    this.engineOsc = this.ctx.createOscillator();
+    this.engineOsc.type = 'sawtooth';
+    this.engineOsc.frequency.value = 58;
+    this.engineSubOsc = this.ctx.createOscillator();
+    this.engineSubOsc.type = 'sine';
+    this.engineSubOsc.frequency.value = 29;
+    this.engineFilter = this.ctx.createBiquadFilter();
+    this.engineFilter.type = 'lowpass';
+    this.engineFilter.frequency.value = 220;
+    this.engineGain = this.ctx.createGain();
+    this.engineGain.gain.value = 0;
+    this.engineOsc.connect(this.engineFilter);
+    this.engineSubOsc.connect(this.engineFilter);
+    this.engineFilter.connect(this.engineGain);
+    this.engineGain.connect(this.masterGain);
+    this.engineOsc.start();
+    this.engineSubOsc.start();
   }
 
   public isEnabled(): boolean {
@@ -123,6 +146,54 @@ export class SoundEngine {
     this.fountainGain.gain.setTargetAtTime(fountainLevel, now, 0.25);
 
     this.elevatorGain.gain.setTargetAtTime(elevatorMoving ? 0.055 : 0, now, 0.18);
+  }
+
+  public updateEngine(active: boolean, speedRatio: number, accelerating: boolean): void {
+    if (!this.ctx || !this.engineOsc || !this.engineSubOsc || !this.engineFilter || !this.engineGain) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    if (!active || !this.enabled) {
+      this.engineGain.gain.setTargetAtTime(0, now, 0.12);
+      return;
+    }
+    const clamped = Math.max(0, Math.min(1.25, speedRatio));
+    const baseFreq = 56 + clamped * 112 + (accelerating ? 18 : 0);
+    this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.09);
+    this.engineSubOsc.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.09);
+    this.engineFilter.frequency.setTargetAtTime(190 + clamped * 570 + (accelerating ? 120 : 0), now, 0.09);
+    const targetGain = 0.045 + Math.min(1, clamped) * 0.045 + (accelerating ? 0.025 : 0);
+    this.engineGain.gain.setTargetAtTime(targetGain, now, 0.1);
+  }
+
+  public playCarDoor(entering: boolean): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(entering ? 145 : 132, now);
+    osc.frequency.exponentialRampToValueAtTime(55, now + 0.13);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.17);
+
+    if (entering) {
+      const latch = this.ctx.createOscillator();
+      const lGain = this.ctx.createGain();
+      latch.type = 'square';
+      latch.frequency.setValueAtTime(480, now + 0.07);
+      latch.frequency.exponentialRampToValueAtTime(190, now + 0.105);
+      lGain.gain.setValueAtTime(0.055, now + 0.07);
+      lGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      latch.connect(lGain);
+      lGain.connect(this.masterGain);
+      latch.start(now + 0.07);
+      latch.stop(now + 0.12);
+    }
   }
 
   public playFootstep(surface: SurfaceType, sprinting: boolean): void {
