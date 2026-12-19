@@ -42,6 +42,30 @@ export interface RocketboxSunbatherOpts {
   accessories: RocketboxHeadAccessoryHooks;
 }
 
+export type SwimStyle = 'freestyle' | 'breaststroke' | 'ring_float';
+
+export interface RocketboxSwimmerOpts {
+  avatarId: 'Sports_Male_01' | 'Sports_Female_01';
+  gender: 'male' | 'female';
+  style: SwimStyle;
+  swimwearVariant?: SwimwearVariant;
+  ringColor?: string;
+  sunglasses?: 'aviator' | 'cateye' | 'none';
+  phase?: number;
+  accessories?: RocketboxHeadAccessoryHooks;
+}
+
+export interface RocketboxHotTubOpts {
+  avatarId: 'Sports_Male_01' | 'Sports_Female_01';
+  gender: 'male' | 'female';
+  swimwearVariant?: SwimwearVariant;
+  pose: 0 | 1 | 2;
+  drinkColor?: string;
+  sunglasses?: 'aviator' | 'cateye' | 'none';
+  phase?: number;
+  accessories?: RocketboxHeadAccessoryHooks;
+}
+
 export interface RocketboxStandingController {
   root: THREE.Group;
   setAction: (action: string) => void;
@@ -87,6 +111,7 @@ export function setRocketboxBaseUrl(url: string): void {
 const PRIORITY_1_AVATARS = [
   'Business_Male_01',
   'Sports_Female_01',
+  'Sports_Male_01',
   'Business_Male_06',
   'Police_Male_03',
   'Police_Male_07',
@@ -112,6 +137,7 @@ const PRIORITY_2_AVATARS = [
   'Male_Adult_06',
   'Male_Adult_08',
   'Male_Adult_12',
+  'Sports_Male_04',
 ];
 
 const FEMALE_LEG_LEN = 0.8344;
@@ -681,6 +707,8 @@ function attachHeadAnchor(headBone: THREE.Object3D, isFemale: boolean): THREE.Gr
 // SUNBATHER PHOTOREALISTIC TEXTURE RECOLORING (PRESERVES 1024px FOLDS & FLOWERS)
 // ============================================================================
 
+export type SwimwearVariant = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
 interface SunbatherStylePreset {
   bikiniTargetHue: number; // degrees
   bikiniSatMul: number;
@@ -690,7 +718,7 @@ interface SunbatherStylePreset {
   recolorHair: boolean;
 }
 
-const SUNBATHER_PRESETS: Record<0 | 1 | 2, SunbatherStylePreset> = {
+const SUNBATHER_PRESETS: Record<SwimwearVariant, SunbatherStylePreset> = {
   0: {
     // Coral-red floral bikini, golden sun-kissed tan, rich chestnut brunette hair
     bikiniTargetHue: 356,
@@ -714,6 +742,42 @@ const SUNBATHER_PRESETS: Record<0 | 1 | 2, SunbatherStylePreset> = {
     bikiniTargetHue: 43,
     bikiniSatMul: 1.08,
     bikiniValMul: 1.24,
+    skinMul: [1, 1, 1],
+    hairMul: [1, 1, 1],
+    recolorHair: false,
+  },
+  3: {
+    // Ocean cobalt floral bikini, dark brunette (breaststroke swimmer)
+    bikiniTargetHue: 215,
+    bikiniSatMul: 1.08,
+    bikiniValMul: 1.05,
+    skinMul: [0.93, 0.85, 0.77],
+    hairMul: [0.26, 0.19, 0.15],
+    recolorHair: true,
+  },
+  4: {
+    // Emerald palm floral bikini, auburn hair (pool-ring floater)
+    bikiniTargetHue: 150,
+    bikiniSatMul: 1.06,
+    bikiniValMul: 1.08,
+    skinMul: [0.98, 0.93, 0.88],
+    hairMul: [0.62, 0.30, 0.18],
+    recolorHair: true,
+  },
+  5: {
+    // Berry rose floral bikini, olive-bronze tan, dark hair (hot tub guest #3)
+    bikiniTargetHue: 328,
+    bikiniSatMul: 1.08,
+    bikiniValMul: 1.02,
+    skinMul: [0.86, 0.75, 0.65],
+    hairMul: [0.18, 0.14, 0.12],
+    recolorHair: true,
+  },
+  6: {
+    // Lavender orchid floral bikini, natural honey-blonde, zero seam (hot tub guest #1)
+    bikiniTargetHue: 274,
+    bikiniSatMul: 1.02,
+    bikiniValMul: 1.15,
     skinMul: [1, 1, 1],
     hairMul: [1, 1, 1],
     recolorHair: false,
@@ -749,9 +813,9 @@ function makeRecoloredTexture(canvas: HTMLCanvasElement, src: THREE.Texture): TH
 
 const variantMatCache = new Map<string, { body?: THREE.CanvasTexture; head?: THREE.CanvasTexture }>();
 
-function applySunbatherVariantMaps(root: THREE.Object3D, pose: 0 | 1 | 2): void {
-  const preset = SUNBATHER_PRESETS[pose];
-  const key = `sb-variant-${pose}`;
+function applySunbatherVariantMaps(root: THREE.Object3D, variant: SwimwearVariant): void {
+  const preset = SUNBATHER_PRESETS[variant];
+  const key = `sb-variant-${variant}`;
   let cached = variantMatCache.get(key);
   if (!cached) {
     cached = {};
@@ -927,6 +991,7 @@ const _tmpRootInv = new THREE.Matrix4();
 const _tmpBonePos = new THREE.Vector3();
 const _tmpChildPos = new THREE.Vector3();
 const _tmpParentQ = new THREE.Quaternion();
+const _tmpRootQ = new THREE.Quaternion();
 const _tmpCurDir = new THREE.Vector3();
 const _tmpWantDir = new THREE.Vector3();
 const _tmpDeltaQ = new THREE.Quaternion();
@@ -949,13 +1014,13 @@ function aimBoneInRootSpace(
   _tmpCurDir.normalize();
   _tmpWantDir.normalize();
 
-  // Express both directions inside bone.parent's local space
-  const rootQ = root.getWorldQuaternion(new THREE.Quaternion()).invert();
+  // Express both directions inside bone.parent's local space (zero heap allocations)
+  root.getWorldQuaternion(_tmpRootQ).invert();
   bone.parent.getWorldQuaternion(_tmpParentQ);
-  const parentInRootInv = rootQ.multiply(_tmpParentQ).invert();
+  _tmpRootQ.multiply(_tmpParentQ).invert();
 
-  _tmpCurDir.applyQuaternion(parentInRootInv).normalize();
-  _tmpWantDir.applyQuaternion(parentInRootInv).normalize();
+  _tmpCurDir.applyQuaternion(_tmpRootQ).normalize();
+  _tmpWantDir.applyQuaternion(_tmpRootQ).normalize();
 
   _tmpDeltaQ.setFromUnitVectors(_tmpCurDir, _tmpWantDir);
   bone.quaternion.premultiply(_tmpDeltaQ);
@@ -1292,7 +1357,40 @@ interface ManagedSunbather {
   blinking: number;
 }
 
-type ManagedHuman = ManagedStanding | ManagedSunbather;
+interface ManagedSwimmer {
+  kind: 'swimmer';
+  root: THREE.Group;
+  model: THREE.Object3D;
+  style: SwimStyle;
+  bones: Map<string, THREE.Object3D>;
+  restQuats: Map<string, THREE.Quaternion>;
+  morphs: Map<string, MorphTargetRef[]>;
+  phase: number;
+  blinkTimer: number;
+  blinking: number;
+  accumDt: number;
+  ripples: THREE.Mesh[];
+  baseSpine2Q?: THREE.Quaternion;
+  baseHeadQ?: THREE.Quaternion;
+  baseLFootQ?: THREE.Quaternion;
+  baseRFootQ?: THREE.Quaternion;
+}
+
+interface ManagedHotTubGuest {
+  kind: 'hottub';
+  root: THREE.Group;
+  spine2?: THREE.Object3D;
+  head?: THREE.Object3D;
+  baseSpine2Q?: THREE.Quaternion;
+  baseHeadQ?: THREE.Quaternion;
+  morphs: Map<string, MorphTargetRef[]>;
+  phase: number;
+  blinkTimer: number;
+  blinking: number;
+  canTalk: boolean;
+}
+
+type ManagedHuman = ManagedStanding | ManagedSunbather | ManagedSwimmer | ManagedHotTubGuest;
 const managedHumans: ManagedHuman[] = [];
 const _tmpWorldPos = new THREE.Vector3();
 const _tmpOscQ = new THREE.Quaternion();
@@ -1300,6 +1398,252 @@ const _tmpLookInv = new THREE.Matrix4();
 const _tmpLocalPlayer = new THREE.Vector3();
 const _tmpLookAxisYaw = new THREE.Vector3(1, 0, 0);
 const _tmpLookAxisPitch = new THREE.Vector3(0, 0, 1);
+
+const _swTgt = new THREE.Vector3();
+const _swAxisX = new THREE.Vector3(1, 0, 0);
+const _swAxisZ = new THREE.Vector3(0, 0, 1);
+const SWIM_RESTORE_BONES = [
+  'Bip01_Pelvis',
+  'Bip01_Spine',
+  'Bip01_Spine1',
+  'Bip01_Spine2',
+  'Bip01_Neck',
+  'Bip01_Head',
+  'Bip01_L_Clavicle',
+  'Bip01_R_Clavicle',
+  'Bip01_L_UpperArm',
+  'Bip01_L_Forearm',
+  'Bip01_R_UpperArm',
+  'Bip01_R_Forearm',
+  'Bip01_L_Thigh',
+  'Bip01_L_Calf',
+  'Bip01_L_Foot',
+  'Bip01_R_Thigh',
+  'Bip01_R_Calf',
+  'Bip01_R_Foot',
+];
+
+function restoreSwimmerRestQuats(h: ManagedSwimmer): void {
+  for (let i = 0; i < SWIM_RESTORE_BONES.length; i++) {
+    const key = SWIM_RESTORE_BONES[i];
+    const bone = h.bones.get(key);
+    const rq = h.restQuats.get(key);
+    if (bone && rq) bone.quaternion.copy(rq);
+  }
+}
+
+function updateSwimmerPose(h: ManagedSwimmer, elapsed: number): void {
+  const pelvis = h.bones.get('Bip01_Pelvis');
+  if (!pelvis) return;
+
+  if (h.style === 'ring_float') {
+    const bob = Math.sin(elapsed * 1.45 + h.phase) * 0.016;
+    h.model.position.y = bob;
+    const spine2 = h.bones.get('Bip01_Spine2');
+    const head = h.bones.get('Bip01_Head');
+    const lFoot = h.bones.get('Bip01_L_Foot');
+    const rFoot = h.bones.get('Bip01_R_Foot');
+    if (spine2 && h.baseSpine2Q) {
+      _tmpOscQ.setFromAxisAngle(_swAxisZ, Math.sin(elapsed * 1.35 + h.phase) * 0.02);
+      spine2.quaternion.copy(h.baseSpine2Q).multiply(_tmpOscQ);
+    }
+    if (head && h.baseHeadQ) {
+      _tmpOscQ.setFromAxisAngle(_swAxisX, Math.sin(elapsed * 0.55 + h.phase) * 0.09);
+      head.quaternion.copy(h.baseHeadQ).multiply(_tmpOscQ);
+      _tmpOscQ.setFromAxisAngle(_swAxisZ, Math.sin(elapsed * 0.78 + h.phase) * 0.028);
+      head.quaternion.multiply(_tmpOscQ);
+    }
+    if (lFoot && h.baseLFootQ) {
+      _tmpOscQ.setFromAxisAngle(_swAxisZ, Math.sin(elapsed * 2.1 + h.phase) * 0.08);
+      lFoot.quaternion.copy(h.baseLFootQ).multiply(_tmpOscQ);
+    }
+    if (rFoot && h.baseRFootQ) {
+      _tmpOscQ.setFromAxisAngle(_swAxisZ, Math.sin(elapsed * 2.1 + h.phase + 2.2) * 0.08);
+      rFoot.quaternion.copy(h.baseRFootQ).multiply(_tmpOscQ);
+    }
+    return;
+  }
+
+  restoreSwimmerRestQuats(h);
+  const model = h.model;
+  const neck = h.bones.get('Bip01_Neck');
+  const head = h.bones.get('Bip01_Head');
+  const spine = h.bones.get('Bip01_Spine');
+  const spine1 = h.bones.get('Bip01_Spine1');
+  const spine2 = h.bones.get('Bip01_Spine2');
+  const lUA = h.bones.get('Bip01_L_UpperArm');
+  const lFA = h.bones.get('Bip01_L_Forearm');
+  const lHand = h.bones.get('Bip01_L_Hand');
+  const rUA = h.bones.get('Bip01_R_UpperArm');
+  const rFA = h.bones.get('Bip01_R_Forearm');
+  const rHand = h.bones.get('Bip01_R_Hand');
+  const lThigh = h.bones.get('Bip01_L_Thigh');
+  const lCalf = h.bones.get('Bip01_L_Calf');
+  const lFoot = h.bones.get('Bip01_L_Foot');
+  const lToe = h.bones.get('Bip01_L_Toe0');
+  const rThigh = h.bones.get('Bip01_R_Thigh');
+  const rCalf = h.bones.get('Bip01_R_Calf');
+  const rFoot = h.bones.get('Bip01_R_Foot');
+  const rToe = h.bones.get('Bip01_R_Toe0');
+
+  if (h.style === 'freestyle') {
+    const t = elapsed * 2.9 + h.phase;
+    pelvis.position.set(0, -0.068, 0);
+    // Prone pitch (+1.44 rad around +X so crown aims +Z forward, back faces +Y up)
+    _tmpOscQ.setFromAxisAngle(_swAxisX, 1.44);
+    pelvis.quaternion.premultiply(_tmpOscQ);
+    // Rhythmic freestyle torso roll around world +Z
+    _tmpOscQ.setFromAxisAngle(_swAxisZ, Math.sin(t) * 0.22);
+    pelvis.quaternion.premultiply(_tmpOscQ);
+
+    rotateBoneLocal(spine, _swAxisZ, -0.05);
+    rotateBoneLocal(spine1, _swAxisZ, -0.05);
+    rotateBoneLocal(spine2, _swAxisZ, -0.06);
+    rotateBoneLocal(neck, _swAxisZ, -0.28);
+    rotateBoneLocal(head, _swAxisZ, -0.34);
+    // Rhythmic right-side breathing turn
+    const breath = Math.max(0, Math.sin(t * 0.5)) * 0.62;
+    if (head && breath > 0.01) {
+      _tmpOscQ.setFromAxisAngle(_swAxisX, -breath);
+      head.quaternion.multiply(_tmpOscQ);
+    }
+    model.updateMatrixWorld(true);
+
+    // Alternating front-crawl arms (left s=+1, right s=-1)
+    for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
+      const s = sideIdx === 0 ? 1 : -1;
+      const ang = t + (sideIdx === 1 ? Math.PI : 0);
+      const sa = Math.sin(ang);
+      const ca = Math.cos(ang);
+      const ua = sideIdx === 0 ? lUA : rUA;
+      const fa = sideIdx === 0 ? lFA : rFA;
+      const hd = sideIdx === 0 ? lHand : rHand;
+
+      if (sa > 0) {
+        // Above-water high-elbow recovery
+        _swTgt.set(s * 0.31, 0.07 + sa * 0.20, ca * 0.28 + 0.28);
+        aimBoneInRootSpace(model, ua, fa, _swTgt);
+        _swTgt.set(s * 0.25, 0.03 + sa * 0.24, ca * 0.52 + 0.32);
+        aimBoneInRootSpace(model, fa, hd, _swTgt);
+      } else {
+        // Underwater catch & pull (lowest y = -0.24 -> worldY = y0 + 0.14 > y0!)
+        _swTgt.set(s * 0.27, sa * 0.11 - 0.05, ca * 0.25 + 0.28);
+        aimBoneInRootSpace(model, ua, fa, _swTgt);
+        _swTgt.set(s * 0.20, sa * 0.17 - 0.07, ca * 0.52 + 0.32);
+        aimBoneInRootSpace(model, fa, hd, _swTgt);
+      }
+    }
+
+    // Alternating flutter kick partially submerged with splashing heels (always >= y0 + 0.16)
+    const kick = Math.sin(t * 2.8) * 0.078;
+    _swTgt.set(0.11, -0.075 + kick * 0.4, -0.45);
+    aimBoneInRootSpace(model, lThigh, lCalf, _swTgt);
+    _swTgt.set(0.11, -0.068 + kick, -0.86);
+    aimBoneInRootSpace(model, lCalf, lFoot, _swTgt);
+    _swTgt.set(0.11, -0.062 + kick, -1.02);
+    aimBoneInRootSpace(model, lFoot, lToe, _swTgt);
+
+    _swTgt.set(-0.11, -0.075 - kick * 0.4, -0.45);
+    aimBoneInRootSpace(model, rThigh, rCalf, _swTgt);
+    _swTgt.set(-0.11, -0.068 - kick, -0.86);
+    aimBoneInRootSpace(model, rCalf, rFoot, _swTgt);
+    _swTgt.set(-0.11, -0.062 - kick, -1.02);
+    aimBoneInRootSpace(model, rFoot, rToe, _swTgt);
+  } else {
+    // Breaststroke: head elevated clearly out of water, symmetric wide arm sweep & frog kick
+    const t = elapsed * 2.15 + h.phase;
+    const u = ((t / (Math.PI * 2)) % 1 + 1) % 1;
+    pelvis.position.set(0, -0.09 + Math.sin(t) * 0.025, 0);
+    _tmpOscQ.setFromAxisAngle(_swAxisX, 1.22);
+    pelvis.quaternion.premultiply(_tmpOscQ);
+
+    rotateBoneLocal(spine, _swAxisZ, -0.08);
+    rotateBoneLocal(spine1, _swAxisZ, -0.08);
+    rotateBoneLocal(spine2, _swAxisZ, -0.10);
+    rotateBoneLocal(neck, _swAxisZ, -0.34);
+    rotateBoneLocal(head, _swAxisZ, -0.38);
+    model.updateMatrixWorld(true);
+
+    let elX: number;
+    let elY: number;
+    let elZ: number;
+    let haX: number;
+    let haY: number;
+    let haZ: number;
+    if (u < 0.35) {
+      // Forward streamline glide
+      const k = u / 0.35;
+      elX = 0.17 + k * 0.06;
+      elY = -0.02 + k * 0.04;
+      elZ = 0.56 + k * 0.06;
+      haX = 0.07 + k * 0.08;
+      haY = 0.01 + k * 0.03;
+      haZ = 0.86 + k * 0.06;
+    } else if (u < 0.72) {
+      // Wide symmetric outward sweep
+      const k = (u - 0.35) / 0.37;
+      const sk = Math.sin(k * Math.PI);
+      elX = 0.23 + sk * 0.22;
+      elY = -0.02 - sk * 0.09;
+      elZ = 0.62 - k * 0.36;
+      haX = 0.15 + sk * 0.36;
+      haY = -0.02 - sk * 0.14;
+      haZ = 0.92 - k * 0.50;
+    } else {
+      // Inward tuck under chest back to forward reach
+      const k = (u - 0.72) / 0.28;
+      elX = 0.23 - (1 - k) * 0.08;
+      elY = -0.11 + k * 0.09;
+      elZ = 0.26 + k * 0.30;
+      haX = 0.15 - (1 - k) * 0.09;
+      haY = -0.13 + k * 0.14;
+      haZ = 0.42 + k * 0.44;
+    }
+    _swTgt.set(elX, elY, elZ);
+    aimBoneInRootSpace(model, lUA, lFA, _swTgt);
+    _swTgt.set(haX, haY, haZ);
+    aimBoneInRootSpace(model, lFA, lHand, _swTgt);
+
+    _swTgt.set(-elX, elY, elZ);
+    aimBoneInRootSpace(model, rUA, rFA, _swTgt);
+    _swTgt.set(-haX, haY, haZ);
+    aimBoneInRootSpace(model, rFA, rHand, _swTgt);
+
+    // Frog kick out of phase with arm sweep (lowest foot >= y0 + 0.14)
+    const ku = (u + 0.45) % 1;
+    const frog = Math.sin(ku * Math.PI);
+    const kneeX = 0.10 + frog * 0.14;
+    const kneeY = -0.08 - frog * 0.05;
+    const kneeZ = -0.44 + frog * 0.10;
+    const footX = 0.09 + frog * 0.19;
+    const footY = -0.09 - frog * 0.05;
+    const footZ = -0.88 + frog * 0.12;
+
+    _swTgt.set(kneeX, kneeY, kneeZ);
+    aimBoneInRootSpace(model, lThigh, lCalf, _swTgt);
+    _swTgt.set(footX, footY, footZ);
+    aimBoneInRootSpace(model, lCalf, lFoot, _swTgt);
+    _swTgt.set(footX, footY, footZ - 0.14);
+    aimBoneInRootSpace(model, lFoot, lToe, _swTgt);
+
+    _swTgt.set(-kneeX, kneeY, kneeZ);
+    aimBoneInRootSpace(model, rThigh, rCalf, _swTgt);
+    _swTgt.set(-footX, footY, footZ);
+    aimBoneInRootSpace(model, rCalf, rFoot, _swTgt);
+    _swTgt.set(-footX, footY, footZ - 0.14);
+    aimBoneInRootSpace(model, rFoot, rToe, _swTgt);
+  }
+
+  // Subtle expanding/fading translucent white surface ripple rings trailing swimmer
+  for (let r = 0; r < h.ripples.length; r++) {
+    const rip = h.ripples[r];
+    const life = ((elapsed * 0.72 + h.phase * 0.35 + r * 0.5) % 1 + 1) % 1;
+    const sc = 0.8 + life * 1.9;
+    rip.scale.set(sc, sc, 1);
+    const mat = rip.material as THREE.MeshBasicMaterial;
+    mat.opacity = Math.sin(life * Math.PI) * 0.22;
+  }
+}
 
 function collectMorphs(root: THREE.Object3D): Map<string, MorphTargetRef[]> {
   const morphs = new Map<string, MorphTargetRef[]>();
@@ -1364,8 +1708,8 @@ export function updateAllRocketboxHumans(
     const dz = _tmpWorldPos.z - playerPos.z;
     const distSq = dx * dx + dz * dz;
 
-    // Skip far-off characters and different floor elevations (e.g. rooftop vs street)
-    if (dy > 8.5 || distSq > 75 * 75) continue;
+    // Skip far-off characters and different floor elevations (9.5m allows looking down from waterslide tower)
+    if (dy > 9.5 || distSq > 75 * 75) continue;
 
     if (h.kind === 'standing') {
       const farMid = distSq > 35 * 35;
@@ -1436,19 +1780,59 @@ export function updateAllRocketboxHumans(
         }
         updateBlinkAndSmile(h, stepDt, smile);
       }
+    } else if (h.kind === 'swimmer') {
+      const farSwim = distSq > 30 * 30;
+      let stepDt = safeDt;
+      if (farSwim) {
+        h.accumDt += safeDt;
+        if (h.accumDt < 0.05) continue;
+        stepDt = h.accumDt;
+        h.accumDt = 0;
+      }
+      updateSwimmerPose(h, elapsed);
+      updateBlinkAndSmile(h, stepDt, h.style === 'ring_float' ? 0.2 : 0.14);
+    } else if (h.kind === 'hottub') {
+      if (h.spine2 && h.baseSpine2Q) {
+        const breath = Math.sin(elapsed * 1.45 + h.phase) * 0.024;
+        _tmpOscQ.setFromAxisAngle(_swAxisZ, breath);
+        h.spine2.quaternion.copy(h.baseSpine2Q).multiply(_tmpOscQ);
+      }
+      if (h.head && h.baseHeadQ) {
+        const yaw = Math.sin(elapsed * 0.65 + h.phase) * 0.22;
+        const pitch = Math.sin(elapsed * 0.9 + h.phase) * 0.04;
+        _tmpOscQ.setFromAxisAngle(_swAxisX, yaw);
+        h.head.quaternion.copy(h.baseHeadQ).multiply(_tmpOscQ);
+        _tmpOscQ.setFromAxisAngle(_swAxisZ, pitch);
+        h.head.quaternion.multiply(_tmpOscQ);
+      }
+      const chatOn = h.canTalk && Math.sin(elapsed * 0.55 + h.phase * 1.7) > 0.25;
+      let smile = 0.22;
+      if (chatOn) {
+        const talkWave = Math.max(
+          0,
+          Math.sin(elapsed * 7.2 + h.phase) * 0.55 + Math.sin(elapsed * 11.4 + h.phase) * 0.45
+        );
+        setMorph(h.morphs, 'AK_25_JawOpen', 0.02 + talkWave * 0.11);
+        setMorph(h.morphs, 'AK_32_MouthFunnel', talkWave * 0.06);
+        smile = 0.22 + talkWave * 0.08;
+      } else {
+        setMorph(h.morphs, 'AK_25_JawOpen', 0);
+        setMorph(h.morphs, 'AK_32_MouthFunnel', 0);
+      }
+      updateBlinkAndSmile(h, safeDt, smile);
     } else {
       // Gentle lifelike breathing & subtle head sway on reclined sunbathers
       if (h.spine2 && h.baseSpine2Q) {
         const breath = Math.sin(elapsed * 1.45 + h.phase) * 0.022;
-        _tmpOscQ.setFromAxisAngle(new THREE.Vector3(0, 0, 1), breath);
+        _tmpOscQ.setFromAxisAngle(_swAxisZ, breath);
         h.spine2.quaternion.copy(h.baseSpine2Q).multiply(_tmpOscQ);
       }
       if (h.head && h.baseHeadQ) {
         const yaw = Math.sin(elapsed * 0.55 + h.phase) * 0.075;
         const pitch = Math.sin(elapsed * 0.85 + h.phase) * 0.022;
-        _tmpOscQ.setFromAxisAngle(new THREE.Vector3(1, 0, 0), yaw);
+        _tmpOscQ.setFromAxisAngle(_swAxisX, yaw);
         h.head.quaternion.copy(h.baseHeadQ).multiply(_tmpOscQ);
-        _tmpOscQ.setFromAxisAngle(new THREE.Vector3(0, 0, 1), pitch);
+        _tmpOscQ.setFromAxisAngle(_swAxisZ, pitch);
         h.head.quaternion.multiply(_tmpOscQ);
       }
       updateBlinkAndSmile(h, safeDt, 0.16);
@@ -1725,4 +2109,344 @@ export function createRocketboxSunbather(opts: RocketboxSunbatherOpts): Rocketbo
     headAnchor,
     isLoaded: () => loaded,
   };
+}
+
+// ============================================================================
+// SWIMMERS (FREESTYLE, BREASTSTROKE, RING FLOAT) & HOT TUB SOAKERS
+// ============================================================================
+
+function collectBipedBones(clone: THREE.Object3D): {
+  bones: Map<string, THREE.Object3D>;
+  restQuats: Map<string, THREE.Quaternion>;
+} {
+  const bones = new Map<string, THREE.Object3D>();
+  const restQuats = new Map<string, THREE.Quaternion>();
+  clone.traverse((o) => {
+    const key = boneKey(o.name);
+    if ((o as THREE.Bone).isBone || key.startsWith('Bip01')) {
+      if (!bones.has(key)) {
+        bones.set(key, o);
+        restQuats.set(key, o.quaternion.clone());
+      }
+    }
+  });
+  return { bones, restQuats };
+}
+
+function poseRingFloater(
+  model: THREE.Object3D,
+  bones: Map<string, THREE.Object3D>
+): {
+  spine2?: THREE.Object3D;
+  head?: THREE.Object3D;
+  baseSpine2Q?: THREE.Quaternion;
+  baseHeadQ?: THREE.Quaternion;
+  baseLFootQ?: THREE.Quaternion;
+  baseRFootQ?: THREE.Quaternion;
+} {
+  const pelvis = bones.get('Bip01_Pelvis');
+  if (!pelvis) return {};
+
+  // Cradled comfortably inside the inflatable swim ring (waterY = root.y = y0 + 0.38 -> pelvis y0 + 0.28)
+  pelvis.position.set(0, -0.10, -0.05);
+  _tmpOscQ.setFromAxisAngle(_swAxisX, -0.84);
+  pelvis.quaternion.premultiply(_tmpOscQ);
+  model.updateMatrixWorld(true);
+
+  rotateBoneLocal(bones.get('Bip01_Spine'), _swAxisZ, 0.05);
+  rotateBoneLocal(bones.get('Bip01_Spine1'), _swAxisZ, 0.06);
+  rotateBoneLocal(bones.get('Bip01_Spine2'), _swAxisZ, 0.08);
+  rotateBoneLocal(bones.get('Bip01_Neck'), _swAxisZ, 0.14);
+  rotateBoneLocal(bones.get('Bip01_Head'), _swAxisZ, 0.18);
+  rotateBoneLocal(bones.get('Bip01_L_Clavicle'), _swAxisZ, -0.08);
+  rotateBoneLocal(bones.get('Bip01_R_Clavicle'), _swAxisZ, -0.08);
+  model.updateMatrixWorld(true);
+
+  // Arms draped comfortably over left & right tube edges
+  aimBoneInRootSpace(model, bones.get('Bip01_L_UpperArm'), bones.get('Bip01_L_Forearm'), _swTgt.set(0.36, 0.20, -0.18));
+  aimBoneInRootSpace(model, bones.get('Bip01_L_Forearm'), bones.get('Bip01_L_Hand'), _swTgt.set(0.50, 0.14, 0.14));
+  aimBoneInRootSpace(model, bones.get('Bip01_R_UpperArm'), bones.get('Bip01_R_Forearm'), _swTgt.set(-0.36, 0.20, -0.18));
+  aimBoneInRootSpace(model, bones.get('Bip01_R_Forearm'), bones.get('Bip01_R_Hand'), _swTgt.set(-0.50, 0.14, 0.14));
+
+  // Legs resting forward across front rim, safely above Floor 2 ceiling (worldY >= y0 + 0.14)
+  aimBoneInRootSpace(model, bones.get('Bip01_L_Thigh'), bones.get('Bip01_L_Calf'), _swTgt.set(0.11, 0.02, 0.36));
+  aimBoneInRootSpace(model, bones.get('Bip01_L_Calf'), bones.get('Bip01_L_Foot'), _swTgt.set(0.12, -0.10, 0.72));
+  aimBoneInRootSpace(model, bones.get('Bip01_L_Foot'), bones.get('Bip01_L_Toe0'), _swTgt.set(0.14, -0.03, 0.85));
+
+  aimBoneInRootSpace(model, bones.get('Bip01_R_Thigh'), bones.get('Bip01_R_Calf'), _swTgt.set(-0.11, 0.04, 0.35));
+  aimBoneInRootSpace(model, bones.get('Bip01_R_Calf'), bones.get('Bip01_R_Foot'), _swTgt.set(-0.12, -0.09, 0.71));
+  aimBoneInRootSpace(model, bones.get('Bip01_R_Foot'), bones.get('Bip01_R_Toe0'), _swTgt.set(-0.14, -0.02, 0.84));
+
+  const spine2 = bones.get('Bip01_Spine2');
+  const head = bones.get('Bip01_Head');
+  const lFoot = bones.get('Bip01_L_Foot');
+  const rFoot = bones.get('Bip01_R_Foot');
+  return {
+    spine2,
+    head,
+    baseSpine2Q: spine2?.quaternion.clone(),
+    baseHeadQ: head?.quaternion.clone(),
+    baseLFootQ: lFoot?.quaternion.clone(),
+    baseRFootQ: rFoot?.quaternion.clone(),
+  };
+}
+
+function createTropicalCocktailMesh(colorHex: string): THREE.Group {
+  const cg = new THREE.Group();
+  const glass = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.046, 0.031, 0.12, 12),
+    new THREE.MeshPhysicalMaterial({
+      color: colorHex,
+      roughness: 0.14,
+      clearcoat: 0.9,
+      transparent: true,
+      opacity: 0.88,
+    })
+  );
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.045, 0.004, 6, 14),
+    new THREE.MeshStandardMaterial({ color: '#f5efe6', roughness: 0.6 })
+  );
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.058;
+  const straw = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.005, 0.005, 0.17, 6),
+    new THREE.MeshStandardMaterial({ color: '#fff7e8', roughness: 0.6 })
+  );
+  straw.position.set(0.014, 0.06, 0);
+  straw.rotation.z = -0.22;
+  const umbrella = new THREE.Mesh(
+    new THREE.ConeGeometry(0.04, 0.022, 8),
+    new THREE.MeshStandardMaterial({ color: '#ffd166', roughness: 0.7, side: THREE.DoubleSide })
+  );
+  umbrella.position.set(-0.016, 0.105, 0);
+  umbrella.rotation.z = 0.3;
+  cg.add(glass, rim, straw, umbrella);
+  return cg;
+}
+
+function poseHotTubSoaker(
+  model: THREE.Object3D,
+  bones: Map<string, THREE.Object3D>,
+  pose: 0 | 1 | 2,
+  drinkColor?: string
+): {
+  spine2?: THREE.Object3D;
+  head?: THREE.Object3D;
+  baseSpine2Q?: THREE.Quaternion;
+  baseHeadQ?: THREE.Quaternion;
+} {
+  const pelvis = bones.get('Bip01_Pelvis');
+  if (!pelvis) return {};
+
+  // Seated on underwater bench inside hot tub (water line at y = 0.84, Floor 2 ceiling at y = 0.0)
+  pelvis.position.set(0, 0.50, 0);
+  _tmpOscQ.setFromAxisAngle(_swAxisX, -0.22);
+  pelvis.quaternion.premultiply(_tmpOscQ);
+  model.updateMatrixWorld(true);
+
+  rotateBoneLocal(bones.get('Bip01_Spine'), _swAxisZ, 0.03);
+  rotateBoneLocal(bones.get('Bip01_Spine2'), _swAxisZ, 0.04);
+  rotateBoneLocal(bones.get('Bip01_Neck'), _swAxisZ, 0.06);
+  rotateBoneLocal(bones.get('Bip01_Head'), _swAxisZ, 0.08);
+  model.updateMatrixWorld(true);
+
+  // Legs seated forward inside the tub, strictly above y0 = 10.0
+  aimBoneInRootSpace(model, bones.get('Bip01_L_Thigh'), bones.get('Bip01_L_Calf'), _swTgt.set(0.12, 0.50, 0.40));
+  aimBoneInRootSpace(model, bones.get('Bip01_L_Calf'), bones.get('Bip01_L_Foot'), _swTgt.set(0.12, 0.14, 0.44));
+  aimBoneInRootSpace(model, bones.get('Bip01_L_Foot'), bones.get('Bip01_L_Toe0'), _swTgt.set(0.12, 0.10, 0.58));
+
+  aimBoneInRootSpace(model, bones.get('Bip01_R_Thigh'), bones.get('Bip01_R_Calf'), _swTgt.set(-0.12, 0.50, 0.40));
+  aimBoneInRootSpace(model, bones.get('Bip01_R_Calf'), bones.get('Bip01_R_Foot'), _swTgt.set(-0.12, 0.14, 0.44));
+  aimBoneInRootSpace(model, bones.get('Bip01_R_Foot'), bones.get('Bip01_R_Toe0'), _swTgt.set(-0.12, 0.10, 0.58));
+
+  if (pose === 0) {
+    // Both arms casually draped back resting gently along the travertine marble rim
+    aimBoneInRootSpace(model, bones.get('Bip01_L_UpperArm'), bones.get('Bip01_L_Forearm'), _swTgt.set(0.36, 0.98, -0.06));
+    aimBoneInRootSpace(model, bones.get('Bip01_L_Forearm'), bones.get('Bip01_L_Hand'), _swTgt.set(0.48, 1.00, -0.34));
+    aimBoneInRootSpace(model, bones.get('Bip01_R_UpperArm'), bones.get('Bip01_R_Forearm'), _swTgt.set(-0.36, 0.98, -0.06));
+    aimBoneInRootSpace(model, bones.get('Bip01_R_Forearm'), bones.get('Bip01_R_Hand'), _swTgt.set(-0.48, 1.00, -0.34));
+  } else if (pose === 1) {
+    // Casual chat lean: right arm relaxed smoothly along rim, left arm floating comfortably at water edge
+    aimBoneInRootSpace(model, bones.get('Bip01_R_UpperArm'), bones.get('Bip01_R_Forearm'), _swTgt.set(-0.36, 0.97, -0.02));
+    aimBoneInRootSpace(model, bones.get('Bip01_R_Forearm'), bones.get('Bip01_R_Hand'), _swTgt.set(-0.48, 0.99, -0.30));
+    aimBoneInRootSpace(model, bones.get('Bip01_L_UpperArm'), bones.get('Bip01_L_Forearm'), _swTgt.set(0.30, 0.90, 0.08));
+    aimBoneInRootSpace(model, bones.get('Bip01_L_Forearm'), bones.get('Bip01_L_Hand'), _swTgt.set(0.28, 0.92, 0.34));
+  } else {
+    // Right arm draped smoothly on rim, left hand raising a colorful tropical cocktail above water
+    aimBoneInRootSpace(model, bones.get('Bip01_R_UpperArm'), bones.get('Bip01_R_Forearm'), _swTgt.set(-0.36, 0.98, -0.04));
+    aimBoneInRootSpace(model, bones.get('Bip01_R_Forearm'), bones.get('Bip01_R_Hand'), _swTgt.set(-0.48, 1.00, -0.30));
+    aimBoneInRootSpace(model, bones.get('Bip01_L_UpperArm'), bones.get('Bip01_L_Forearm'), _swTgt.set(0.29, 0.95, 0.09));
+    aimBoneInRootSpace(model, bones.get('Bip01_L_Forearm'), bones.get('Bip01_L_Hand'), _swTgt.set(0.18, 1.06, 0.31));
+
+    const lHand = bones.get('Bip01_L_Hand');
+    if (lHand) {
+      model.updateMatrixWorld(true);
+      const cocktail = createTropicalCocktailMesh(drinkColor ?? '#ff6b81');
+      // Orient cocktail straight upright in root/world space regardless of wrist rotation
+      const worldQ = new THREE.Quaternion();
+      lHand.getWorldQuaternion(worldQ);
+      const rootQ = new THREE.Quaternion();
+      model.getWorldQuaternion(rootQ);
+      cocktail.quaternion.copy(worldQ).invert().multiply(rootQ);
+      cocktail.position.set(0.06, 0.02, 0.03);
+      lHand.add(cocktail);
+    }
+  }
+
+  model.updateMatrixWorld(true);
+  const spine2 = bones.get('Bip01_Spine2');
+  const head = bones.get('Bip01_Head');
+  return {
+    spine2,
+    head,
+    baseSpine2Q: spine2?.quaternion.clone(),
+    baseHeadQ: head?.quaternion.clone(),
+  };
+}
+
+export function createRocketboxSwimmer(opts: RocketboxSwimmerOpts): {
+  root: THREE.Group;
+  isLoaded: () => boolean;
+} {
+  const root = new THREE.Group();
+  let loaded = false;
+  const phase = opts.phase ?? 0;
+
+  if (isBrowserEnv()) {
+    const task = (async () => {
+      const tpl = await loadAvatarTemplate(opts.avatarId, 1);
+      if (!tpl) return;
+
+      const clone = SkeletonUtils.clone(tpl.scene);
+      if (opts.avatarId === 'Sports_Female_01' && opts.swimwearVariant !== undefined) {
+        applySunbatherVariantMaps(clone, opts.swimwearVariant);
+      }
+      root.add(clone);
+
+      const { bones, restQuats } = collectBipedBones(clone);
+      const ripples: THREE.Mesh[] = [];
+
+      let extra: ReturnType<typeof poseRingFloater> = {};
+      if (opts.style === 'ring_float') {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.46, 0.16, 16, 28),
+          new THREE.MeshPhysicalMaterial({
+            color: opts.ringColor ?? '#ffd166',
+            roughness: 0.24,
+            clearcoat: 0.72,
+          })
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 0.03;
+        ring.castShadow = true;
+        root.add(ring);
+        extra = poseRingFloater(clone, bones);
+      } else {
+        const rippleGeo = new THREE.RingGeometry(0.24, 0.275, 28);
+        rippleGeo.rotateX(-Math.PI / 2);
+        const offsets = [0.22, -0.68];
+        for (let r = 0; r < offsets.length; r++) {
+          const rip = new THREE.Mesh(
+            rippleGeo,
+            new THREE.MeshBasicMaterial({
+              color: '#eefcff',
+              transparent: true,
+              opacity: 0.22,
+              depthWrite: false,
+            })
+          );
+          rip.position.set(0, 0.015, offsets[r]);
+          root.add(rip);
+          ripples.push(rip);
+        }
+      }
+
+      const headBone = bones.get('Bip01_Head');
+      if (opts.sunglasses && opts.sunglasses !== 'none' && headBone && opts.accessories) {
+        const anchor = attachHeadAnchor(headBone, opts.gender === 'female');
+        opts.accessories.addSunglasses(anchor, opts.sunglasses, opts.gender === 'female');
+      }
+
+      const morphs = collectMorphs(clone);
+      setMorph(morphs, 'AK_44_MouthSmileLeft', opts.style === 'ring_float' ? 0.2 : 0.14);
+      setMorph(morphs, 'AK_45_MouthSmileRight', opts.style === 'ring_float' ? 0.2 : 0.14);
+
+      const managed: ManagedSwimmer = {
+        kind: 'swimmer',
+        root,
+        model: clone,
+        style: opts.style,
+        bones,
+        restQuats,
+        morphs,
+        phase,
+        blinkTimer: 1.8 + (phase % 3.2),
+        blinking: 0,
+        accumDt: 0,
+        ripples,
+        ...extra,
+      };
+      updateSwimmerPose(managed, phase);
+      managedHumans.push(managed);
+      loaded = true;
+    })();
+    pendingPromises.add(task);
+    task.finally(() => pendingPromises.delete(task));
+  }
+
+  return { root, isLoaded: () => loaded };
+}
+
+export function createRocketboxHotTubSoaker(opts: RocketboxHotTubOpts): {
+  root: THREE.Group;
+  isLoaded: () => boolean;
+} {
+  const root = new THREE.Group();
+  let loaded = false;
+  const phase = opts.phase ?? 0;
+
+  if (isBrowserEnv()) {
+    const task = (async () => {
+      const tpl = await loadAvatarTemplate(opts.avatarId, 1);
+      if (!tpl) return;
+
+      const clone = SkeletonUtils.clone(tpl.scene);
+      if (opts.avatarId === 'Sports_Female_01' && opts.swimwearVariant !== undefined) {
+        applySunbatherVariantMaps(clone, opts.swimwearVariant);
+      }
+      root.add(clone);
+
+      const { bones } = collectBipedBones(clone);
+      const posed = poseHotTubSoaker(clone, bones, opts.pose, opts.drinkColor);
+
+      if (posed.head && opts.sunglasses && opts.sunglasses !== 'none' && opts.accessories) {
+        const anchor = attachHeadAnchor(posed.head, opts.gender === 'female');
+        opts.accessories.addSunglasses(anchor, opts.sunglasses, opts.gender === 'female');
+      }
+
+      const morphs = collectMorphs(clone);
+      setMorph(morphs, 'AK_44_MouthSmileLeft', 0.22);
+      setMorph(morphs, 'AK_45_MouthSmileRight', 0.22);
+
+      managedHumans.push({
+        kind: 'hottub',
+        root,
+        spine2: posed.spine2,
+        head: posed.head,
+        baseSpine2Q: posed.baseSpine2Q,
+        baseHeadQ: posed.baseHeadQ,
+        morphs,
+        phase,
+        blinkTimer: 1.6 + (phase % 3.0),
+        blinking: 0,
+        canTalk: true,
+      });
+      loaded = true;
+    })();
+    pendingPromises.add(task);
+    task.finally(() => pendingPromises.delete(task));
+  }
+
+  return { root, isLoaded: () => loaded };
 }

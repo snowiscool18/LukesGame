@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 import {
+  createRocketboxHotTubSoaker,
   createRocketboxStanding,
   createRocketboxSunbather,
+  createRocketboxSwimmer,
   preloadRocketboxHumans,
   setRocketboxBaseUrl,
+  type SwimStyle,
+  type SwimwearVariant,
   updateAllRocketboxHumans,
   waitForRocketboxHumans,
 } from './rocketbox';
@@ -428,4 +432,58 @@ export function createRealisticStandingPerson(cfg: StandingPersonConfig): Standi
     setAction: ctrl.setAction,
     setWalkSpeed: ctrl.setWalkSpeed,
   };
+}
+
+export type { SwimStyle, SwimwearVariant };
+
+export interface SwimmerConfig {
+  avatarId: 'Sports_Male_01' | 'Sports_Female_01';
+  gender: 'male' | 'female';
+  style: SwimStyle;
+  swimwearVariant?: SwimwearVariant;
+  ringColor?: string;
+  sunglasses?: 'aviator' | 'cateye' | 'none';
+  phase?: number;
+}
+
+export function createRealisticSwimmer(cfg: SwimmerConfig): THREE.Group {
+  const group = new THREE.Group();
+  if (isHeadlessEnv()) {
+    const p = makeHeadlessPlaceholder(cfg.gender === 'female' ? '#3a86ff' : '#e0b090', 0.5);
+    p.position.set(0, 0.12, 0);
+    group.add(p);
+    return group;
+  }
+  const ctrl = createRocketboxSwimmer({
+    ...cfg,
+    accessories: ACCESSORY_HOOKS,
+  });
+  group.add(ctrl.root);
+  return group;
+}
+
+export interface HotTubGuestConfig {
+  avatarId: 'Sports_Male_01' | 'Sports_Female_01';
+  gender: 'male' | 'female';
+  swimwearVariant?: SwimwearVariant;
+  pose: 0 | 1 | 2;
+  drinkColor?: string;
+  sunglasses?: 'aviator' | 'cateye' | 'none';
+  phase?: number;
+}
+
+export function createRealisticHotTubGuest(cfg: HotTubGuestConfig): THREE.Group {
+  const group = new THREE.Group();
+  if (isHeadlessEnv()) {
+    const p = makeHeadlessPlaceholder(cfg.gender === 'female' ? '#d46b9e' : '#e0b090', 0.85);
+    p.position.set(0, 0.5, 0);
+    group.add(p);
+    return group;
+  }
+  const ctrl = createRocketboxHotTubSoaker({
+    ...cfg,
+    accessories: ACCESSORY_HOOKS,
+  });
+  group.add(ctrl.root);
+  return group;
 }

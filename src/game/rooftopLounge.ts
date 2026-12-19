@@ -13,11 +13,14 @@ import {
 } from './water';
 import { SoundEngine } from './audio';
 import {
+  createRealisticHotTubGuest,
   createRealisticStandingPerson,
   createRealisticSunbather,
+  createRealisticSwimmer,
   StandingPersonHandle,
   SunbatherConfig,
   SunbatherHandle,
+  type SwimwearVariant,
 } from './humans';
 import { WaterslideController } from './waterslide';
 
@@ -233,18 +236,18 @@ export function buildLuxuryRooftopLounge(
   const htZ = -10.4;
   const htR = 2.35;
 
-  // Slatted round teakwood hot tub skirt base
+  // Slatted round teakwood hot tub skirt base (open-ended so water stays visible inside!)
   const htSkirt = new THREE.Mesh(
-    new THREE.CylinderGeometry(htR + 0.18, htR + 0.24, 0.92, 32),
-    darkTeakMat
+    new THREE.CylinderGeometry(htR + 0.18, htR + 0.24, 0.84, 32, 1, true),
+    new THREE.MeshStandardMaterial({ color: '#6b492e', roughness: 0.58, side: THREE.DoubleSide })
   );
-  htSkirt.position.set(htX, y0 + 0.46, htZ);
+  htSkirt.position.set(htX, y0 + 0.42, htZ);
   htSkirt.castShadow = true;
   htSkirt.receiveShadow = true;
   g.add(htSkirt);
 
   // Curved brass accent bands encircling the hot tub
-  for (const by of [0.18, 0.78]) {
+  for (const by of [0.18, 0.72]) {
     const band = new THREE.Mesh(
       new THREE.TorusGeometry(htR + 0.2, 0.028, 8, 36),
       brassMat
@@ -254,13 +257,13 @@ export function buildLuxuryRooftopLounge(
     g.add(band);
   }
 
-  // Smooth rounded travertine marble coping rim
+  // Smooth rounded travertine marble coping rim (raised cleanly above skirt top — zero z-fighting)
   const htRim = new THREE.Mesh(
     new THREE.TorusGeometry(htR - 0.06, 0.24, 14, 36),
     travertineMat
   );
   htRim.rotation.x = Math.PI / 2;
-  htRim.position.set(htX, y0 + 0.9, htZ);
+  htRim.position.set(htX, y0 + 0.92, htZ);
   g.add(htRim);
 
   // Step-up entry platform on South side of hot tub
@@ -728,6 +731,234 @@ export function buildLuxuryRooftopLounge(
   ramps.push(...waterslide.ramps);
   interactables.push(...waterslide.interactables);
 
+  // === 10. LIVELY ROOFTOP POOL CROWD (+14 GUESTS: 3 SWIMMERS, 3 HOT TUB, 5 WALKERS, 3 SOCIAL) ===
+  const waterY = y0 + 0.38;
+
+  // 10A. Pool Swimmers (strictly clear of waterslide splashdown lane X∈[-7.8,-3.2], Z∈[-11.4,-9.4])
+  const lapSwimmer = createRealisticSwimmer({
+    avatarId: 'Sports_Male_01',
+    gender: 'male',
+    style: 'freestyle',
+    phase: 0.4,
+  });
+  lapSwimmer.position.set(-4.2, waterY, -8.45);
+  lapSwimmer.rotation.y = Math.PI / 2;
+  g.add(lapSwimmer);
+
+  const breastSwimmer = createRealisticSwimmer({
+    avatarId: 'Sports_Female_01',
+    gender: 'female',
+    style: 'breaststroke',
+    swimwearVariant: 3, // Ocean Cobalt floral bikini, brunette
+    phase: 2.1,
+  });
+  breastSwimmer.position.set(-1.2, waterY, -11.5);
+  g.add(breastSwimmer);
+
+  const ringFloater = createRealisticSwimmer({
+    avatarId: 'Sports_Female_01',
+    gender: 'female',
+    style: 'ring_float',
+    swimwearVariant: 4, // Emerald Palm floral bikini, auburn hair
+    ringColor: '#ffd166',
+    sunglasses: 'cateye',
+    phase: 1.2,
+  });
+  ringFloater.position.set(-5.6, waterY, -12.25);
+  g.add(ringFloater);
+
+  // 10B. Steaming Hot Tub Guests (NW, NE, East arcs — South step & player soak seat stay wide open!)
+  const htGuestDefs: {
+    angle: number;
+    avatarId: 'Sports_Male_01' | 'Sports_Female_01';
+    gender: 'male' | 'female';
+    swimwearVariant?: SwimwearVariant;
+    pose: 0 | 1 | 2;
+    drinkColor?: string;
+    sunglasses?: 'aviator' | 'cateye' | 'none';
+    phase: number;
+  }[] = [
+    {
+      angle: -2.35,
+      avatarId: 'Sports_Female_01',
+      gender: 'female',
+      swimwearVariant: 6, // Lavender Orchid floral bikini, natural blonde
+      pose: 0,
+      phase: 0.6,
+    },
+    {
+      angle: -0.82,
+      avatarId: 'Sports_Male_01',
+      gender: 'male',
+      pose: 1,
+      phase: 2.4,
+    },
+    {
+      angle: 0.22,
+      avatarId: 'Sports_Female_01',
+      gender: 'female',
+      swimwearVariant: 5, // Berry Rose floral bikini, dark bun
+      pose: 2,
+      drinkColor: '#ff6b81',
+      sunglasses: 'aviator',
+      phase: 4.1,
+    },
+  ];
+  const htSeatR = 1.68;
+  for (const d of htGuestDefs) {
+    const guest = createRealisticHotTubGuest({
+      avatarId: d.avatarId,
+      gender: d.gender,
+      swimwearVariant: d.swimwearVariant,
+      pose: d.pose,
+      drinkColor: d.drinkColor,
+      sunglasses: d.sunglasses,
+      phase: d.phase,
+    });
+    const cx = Math.cos(d.angle);
+    const sz = Math.sin(d.angle);
+    guest.position.set(htX + cx * htSeatR, y0, htZ + sz * htSeatR);
+    guest.rotation.y = Math.atan2(-cx, -sz);
+    g.add(guest);
+  }
+
+  // 10C. 5 Strolling Poolside Deck Guests (verified collision-free waypoint loops)
+  interface DeckWalker {
+    group: THREE.Group;
+    waypoints: THREE.Vector2[];
+    targetIdx: number;
+    speed: number;
+    setAction?: (a: string) => void;
+    setWalkSpeed?: (mps: number) => void;
+  }
+  const deckWalkers: DeckWalker[] = [];
+
+  const loopA = [
+    new THREE.Vector2(-7.2, -2.0),
+    new THREE.Vector2(0.4, -2.0),
+    new THREE.Vector2(0.4, -6.2),
+    new THREE.Vector2(9.0, -6.2),
+    new THREE.Vector2(9.0, 0.5),
+    new THREE.Vector2(0.4, 0.8),
+    new THREE.Vector2(-7.2, 0.8),
+  ];
+  const loopB = [
+    new THREE.Vector2(-6.9, 7.0),
+    new THREE.Vector2(6.2, 7.0),
+    new THREE.Vector2(8.4, 6.6),
+    new THREE.Vector2(8.4, 1.3),
+    new THREE.Vector2(-6.9, 1.3),
+  ];
+  const loopC = [
+    new THREE.Vector2(-7.2, -5.8),
+    new THREE.Vector2(-7.2, -1.6),
+    new THREE.Vector2(-2.0, -1.6),
+    new THREE.Vector2(-2.0, -3.4),
+    new THREE.Vector2(-6.2, -3.4),
+    new THREE.Vector2(-6.2, -5.8),
+  ];
+
+  const walkerDefs: {
+    avatarId: string;
+    gender: 'male' | 'female';
+    route: THREE.Vector2[];
+    startIdx: number;
+    speed: number;
+    sunglasses: 'aviator' | 'cateye' | 'none';
+  }[] = [
+    { avatarId: 'Sports_Male_04', gender: 'male', route: loopA, startIdx: 0, speed: 1.0, sunglasses: 'aviator' },
+    { avatarId: 'Female_Party_01', gender: 'female', route: loopA, startIdx: 3, speed: 0.94, sunglasses: 'cateye' },
+    { avatarId: 'Male_Adult_01', gender: 'male', route: loopB, startIdx: 0, speed: 1.04, sunglasses: 'aviator' },
+    { avatarId: 'Female_Party_02', gender: 'female', route: loopB, startIdx: 2, speed: 0.92, sunglasses: 'none' },
+    { avatarId: 'Sports_Male_01', gender: 'male', route: loopC, startIdx: 0, speed: 0.96, sunglasses: 'none' },
+  ];
+
+  for (const w of walkerDefs) {
+    const person = createRealisticStandingPerson({
+      gender: w.gender,
+      skinHex: '#e6b894',
+      hairHex: '#2b2019',
+      topHex: '#3c5a78',
+      bottomHex: '#222833',
+      sunglasses: w.sunglasses,
+      avatarId: w.avatarId,
+      walkClip: 'stroll',
+      priority: w.avatarId === 'Sports_Male_01' ? 1 : 2,
+    });
+    person.setWalkSpeed?.(w.speed);
+    person.setAction?.('stroll');
+    const sPt = w.route[w.startIdx];
+    const nextIdx = (w.startIdx + 1) % w.route.length;
+    const nPt = w.route[nextIdx];
+    person.group.position.set(sPt.x, y0, sPt.y);
+    person.group.rotation.y = Math.atan2(nPt.x - sPt.x, nPt.y - sPt.y);
+    g.add(person.group);
+    deckWalkers.push({
+      group: person.group,
+      waypoints: w.route,
+      targetIdx: nextIdx,
+      speed: w.speed,
+      setAction: person.setAction,
+      setWalkSpeed: person.setWalkSpeed,
+    });
+  }
+
+  // 10D. 3 Social Sky Bar & Fire-Pit Guests
+  const socialGuests: { setAction?: (a: string) => void; cycle: string[]; period: number; phase: number }[] = [];
+  const socialDefs = [
+    {
+      avatarId: 'Female_Adult_08',
+      gender: 'female' as const,
+      x: -7.75,
+      z: 3.2,
+      rotY: -Math.PI / 2,
+      cycle: ['drink', 'talk', 'idle_look_around'],
+      period: 9.0,
+      phase: 0.3,
+    },
+    {
+      avatarId: 'Male_Adult_06',
+      gender: 'male' as const,
+      x: 2.4,
+      z: -3.4,
+      rotY: 0.25,
+      cycle: ['drink', 'idle_look_around', 'phone_talk'],
+      period: 10.0,
+      phase: 2.1,
+    },
+    {
+      avatarId: 'Female_Adult_01',
+      gender: 'female' as const,
+      x: 4.6,
+      z: -1.5,
+      rotY: -Math.PI / 2,
+      cycle: ['phone_text', 'drink', 'idle_breathe'],
+      period: 9.5,
+      phase: 4.5,
+    },
+  ];
+  for (const s of socialDefs) {
+    const p = createRealisticStandingPerson({
+      gender: s.gender,
+      skinHex: '#e6b894',
+      hairHex: '#2b2019',
+      topHex: '#4a5c6d',
+      bottomHex: '#222833',
+      avatarId: s.avatarId,
+      idleClip: s.cycle[0],
+      priority: 2,
+    });
+    p.group.position.set(s.x, y0, s.z);
+    p.group.rotation.y = s.rotY;
+    g.add(p.group);
+    socialGuests.push({
+      setAction: p.setAction,
+      cycle: s.cycle,
+      period: s.period,
+      phase: s.phase,
+    });
+  }
+
   return {
     colliders,
     ramps,
@@ -783,10 +1014,77 @@ export function buildLuxuryRooftopLounge(
         Math.min(1, dt * 8)
       );
 
-      // Floating pool ring gently bobbing & drifting on NE corner (clear of splashdown lane!)
+      // Empty coral float ring gently bobbing in East Bay (clear of splashdown & swimmers)
       floatRing.position.y = y0 + 0.41 + Math.sin(elapsed * 1.8) * 0.025;
-      floatRing.position.x = poolX + 2.4 + Math.sin(elapsed * 0.45) * 0.48;
-      floatRing.position.z = poolZ - 1.35 + Math.cos(elapsed * 0.38) * 0.28;
+      floatRing.position.x = poolX + 3.6 + Math.sin(elapsed * 0.45) * 0.34;
+      floatRing.position.z = poolZ + 0.8 + Math.cos(elapsed * 0.38) * 0.24;
+
+      // Animated Pool Swimmer 1: Freestyle back-and-forth along South Lap Lane (Z = -8.45, X ∈ [-6.2, -1.1])
+      {
+        const minX = -6.2;
+        const maxX = -1.1;
+        const halfLen = (maxX - minX) * 0.5;
+        const midX = (minX + maxX) * 0.5;
+        const omega = 0.62 / halfLen; // ~0.62 m/s peak
+        const ph = elapsed * omega + 0.3;
+        const sx = midX + Math.sin(ph) * halfLen;
+        const dir = Math.cos(ph); // >0 heading +X, <0 heading -X
+        lapSwimmer.position.set(sx, waterY, -8.45);
+        lapSwimmer.rotation.y = dir >= 0 ? Math.PI / 2 : -Math.PI / 2;
+        // Smooth U-turn turn-in at lane ends
+        const absD = Math.abs(dir);
+        if (absD < 0.32) {
+          const turnT = (0.32 - absD) / 0.32;
+          lapSwimmer.rotation.y += (dir >= 0 ? -1 : 1) * turnT * 0.9;
+        }
+      }
+
+      // Animated Pool Swimmer 2: Breaststroke oval lap in NE Pool Half
+      {
+        const a = elapsed * 0.26 + 0.9;
+        const rx = 1.9;
+        const rz = 0.48;
+        const cx = -1.2;
+        const cz = -12.0;
+        const px = cx + Math.cos(a) * rx;
+        const pz = cz + Math.sin(a) * rz;
+        const vx = -Math.sin(a) * rx;
+        const vz = Math.cos(a) * rz;
+        breastSwimmer.position.set(px, waterY, pz);
+        breastSwimmer.rotation.y = Math.atan2(vx, vz);
+      }
+
+      // Animated Pool Swimmer 3: Gentle ring float drift in NW Quiet Corner (north of splashdown)
+      ringFloater.position.set(
+        -5.6 + Math.sin(elapsed * 0.24) * 0.28,
+        waterY + Math.sin(elapsed * 1.4) * 0.015,
+        -12.25 + Math.cos(elapsed * 0.19) * 0.16
+      );
+      ringFloater.rotation.y = 0.45 + Math.sin(elapsed * 0.16) * 0.38;
+
+      // 5 Strolling Poolside Deck Guests along obstacle-free loops
+      for (let i = 0; i < deckWalkers.length; i++) {
+        const w = deckWalkers[i];
+        const tgt = w.waypoints[w.targetIdx];
+        const dx = tgt.x - w.group.position.x;
+        const dz = tgt.y - w.group.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.35) {
+          w.targetIdx = (w.targetIdx + 1) % w.waypoints.length;
+        } else {
+          const step = Math.min(dist, w.speed * dt);
+          w.group.position.x += (dx / dist) * step;
+          w.group.position.z += (dz / dist) * step;
+          w.group.rotation.y = Math.atan2(dx, dz);
+        }
+      }
+
+      // 3 Social Sky Bar / Fire-Pit Guests
+      for (let i = 0; i < socialGuests.length; i++) {
+        const sg = socialGuests[i];
+        const idx = Math.floor((elapsed + sg.phase) / sg.period) % sg.cycle.length;
+        sg.setAction?.(sg.cycle[idx]);
+      }
 
       // Hot tub bubbling rings pulsing on water
       for (let i = 0; i < bubbleMeshes.length; i++) {
