@@ -1169,6 +1169,219 @@ kbd {
   flex: 1;
 }
 
+/* Health Bar inside Top-Left HUD */
+.health-row {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.health-heart {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: #5ee6a0;
+  filter: drop-shadow(0 0 6px rgba(94, 230, 160, 0.45));
+  transition: color 0.2s ease, filter 0.2s ease;
+}
+
+.health-row.caution .health-heart {
+  color: #fbbf24;
+  filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.5));
+}
+
+.health-row.critical .health-heart {
+  color: #ff5663;
+  filter: drop-shadow(0 0 8px rgba(255, 86, 99, 0.72));
+  animation: healthPulse 0.9s ease-in-out infinite;
+}
+
+@keyframes healthPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.18);
+  }
+}
+
+.health-bar-track {
+  flex: 1;
+  min-width: 120px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.13);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.health-bar-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #34d399, #6be5a4);
+  transition: width 0.18s ease, background 0.2s ease;
+}
+
+.health-row.caution .health-bar-fill {
+  background: linear-gradient(90deg, #f59e0b, #fcd34d);
+}
+
+.health-row.critical .health-bar-fill {
+  background: linear-gradient(90deg, #dc2626, #ff6470);
+}
+
+.health-value {
+  min-width: 24px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+}
+
+.health-delta {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.health-delta.hurt {
+  background: rgba(255, 77, 94, 0.22);
+  border: 1px solid rgba(255, 77, 94, 0.55);
+  color: #ff99a2;
+}
+
+.health-delta.heal {
+  background: rgba(52, 211, 153, 0.2);
+  border: 1px solid rgba(52, 211, 153, 0.5);
+  color: #8af5c4;
+}
+
+/* Crimson Damage & Low-HP Vignette Overlay */
+.damage-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 11;
+  background: radial-gradient(
+    ellipse 74% 66% at 50% 50%,
+    transparent 38%,
+    rgba(210, 26, 44, 0.52) 78%,
+    rgba(135, 8, 22, 0.84) 100%
+  );
+  transition: opacity 0.08s linear;
+}
+
+/* Miniature MUTCD Speed Limit Sign inside Driving HUD */
+.drive-limit-sign {
+  margin-left: auto;
+  width: 42px;
+  height: 50px;
+  border-radius: 6px;
+  background: #f4f6f9;
+  border: 2px solid #141923;
+  outline: 1.5px solid rgba(244, 246, 249, 0.82);
+  outline-offset: 0px;
+  color: #141923;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.drive-limit-sign.speeding {
+  border-color: #d92638;
+  box-shadow: 0 0 14px rgba(255, 59, 78, 0.72), 0 4px 12px rgba(0, 0, 0, 0.4);
+  transform: scale(1.06);
+}
+
+.drive-limit-label {
+  font-size: 7px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: #141923;
+}
+
+.drive-limit-val {
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: #141923;
+}
+
+.drive-limit-sign.speeding .drive-limit-val {
+  color: #b91c2b;
+}
+
+/* Knockout / Recovery Modal */
+.knockout-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(62, 12, 18, 0.62) 0%,
+    rgba(12, 7, 11, 0.88) 100%
+  );
+  backdrop-filter: blur(10px);
+  z-index: 26;
+}
+
+.knockout-card {
+  width: min(440px, 100%);
+  padding: 28px 28px 24px;
+  border-radius: 20px;
+  background: rgba(24, 12, 16, 0.9);
+  border: 1px solid rgba(255, 92, 108, 0.42);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.68), 0 0 38px rgba(220, 38, 58, 0.22);
+  text-align: center;
+}
+
+.knockout-eyebrow {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: #ff7a85;
+  text-transform: uppercase;
+}
+
+.knockout-heading {
+  margin-top: 8px;
+  font-size: 32px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: #fff4f5;
+}
+
+.knockout-reason {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: rgba(250, 232, 235, 0.82);
+}
+
+.knockout-btn {
+  margin-top: 22px;
+  width: 100%;
+  justify-content: center;
+}
+
 @media (max-width: 720px) {
   .minimap-wrap {
     transform: scale(0.84);

@@ -62,6 +62,14 @@ export class WorldEngine {
   private hudTimer = 0;
   private bannerTimeout: number | null = null;
   private toastTimeout: number | null = null;
+  private readonly maxHealth = 100;
+  private health = 100;
+  private hurtCooldown = 0;
+  private damageFlash = 0;
+  private knockedOut = false;
+  private knockoutReadyAt = 0;
+  private healthDeltaTimeout: number | null = null;
+  private sittingHealAccum = 0;
 
   private readonly discoveries: DiscoveryItem[] = [
     { id: 'suite-204', title: 'Wake up in Suite 204', unlocked: false },
@@ -80,12 +88,17 @@ export class WorldEngine {
   private readonly dom = {
     eyelid: document.getElementById('eyelid-overlay')!,
     splashOverlay: document.getElementById('splash-overlay')!,
+    damageOverlay: document.getElementById('damage-overlay')!,
     hudTopLeft: document.getElementById('hud-top-left')!,
     hudZone: document.getElementById('hud-zone')!,
     hudFloor: document.getElementById('hud-floor')!,
     hudTime: document.getElementById('hud-time')!,
     hudPeriod: document.getElementById('hud-period')!,
     hudDiscoveries: document.getElementById('hud-discoveries')!,
+    healthRow: document.getElementById('health-row')!,
+    healthBarFill: document.getElementById('health-bar-fill')!,
+    healthValue: document.getElementById('health-value')!,
+    healthDelta: document.getElementById('health-delta')!,
     minimapWrap: document.getElementById('minimap-wrap')!,
     minimapCanvas: document.getElementById('minimap-canvas') as HTMLCanvasElement,
     zoneBanner: document.getElementById('zone-banner')!,
@@ -104,6 +117,8 @@ export class WorldEngine {
     driveCamBadge: document.getElementById('drive-cam-badge')!,
     driveSpeed: document.getElementById('drive-speed')!,
     driveGear: document.getElementById('drive-gear')!,
+    driveLimitSign: document.getElementById('drive-limit-sign')!,
+    driveLimitVal: document.getElementById('drive-limit-val')!,
     driveSpeedBar: document.getElementById('drive-speed-bar')!,
     clawHud: document.getElementById('claw-hud')!,
     clawCamBadge: document.getElementById('claw-cam-badge')!,
@@ -129,6 +144,9 @@ export class WorldEngine {
     controlsBar: document.getElementById('controls-bar')!,
     titleOverlay: document.getElementById('title-overlay')!,
     pauseOverlay: document.getElementById('pause-overlay')!,
+    knockoutOverlay: document.getElementById('knockout-overlay')!,
+    knockoutReason: document.getElementById('knockout-reason')!,
+    btnRecover: document.getElementById('btn-recover') as HTMLButtonElement,
     discoveryList: document.getElementById('discovery-list')!,
     btnWakeUp: document.getElementById('btn-wake-up')!,
     btnLookBed: document.getElementById('btn-look-bed')!,
@@ -181,6 +199,7 @@ export class WorldEngine {
       onSpeedBoost: (seconds) => {
         this.player.coffeeBoostTimer = Math.max(this.player.coffeeBoostTimer, seconds);
       },
+      onHeal: (amount) => this.healPlayer(amount),
       onChanged: () => this.renderHotbar(),
     });
     this.heldItem = new HeldItemRenderer();
@@ -199,7 +218,8 @@ export class WorldEngine {
           floorLabel: 'Floor 2',
           indoor: true,
         });
-      }
+      },
+      (fallDist, impactSpeed, landPos) => this.handleHardLanding(fallDist, impactSpeed, landPos)
     );
 
     this.hotel = new HotelBuilder(this.scene, this.sound, {
@@ -246,6 +266,18 @@ export class WorldEngine {
         );
       },
       onGiveItem: (itemId) => this.giveHotbarItem(itemId),
+      onPlayerHitByCar: (damage, vehicleName, knockback, intensity) => {
+        if (!this.started || this.paused || this.knockedOut || this.hurtCooldown > 0) return;
+        this.player.applyKnockback(knockback.x, knockback.y, knockback.z);
+        this.player.triggerCameraHit(intensity, knockback.x >= 0 ? 1 : -1);
+        this.sound.playCarHit(intensity);
+        this.applyDamage(
+          damage,
+          `Hit by ${vehicleName}!`,
+          `Struck by ${vehicleName} (-${damage} HP). Check crosswalks and speed limits!`,
+          0.95
+        );
+      },
     });
 
     this.allColliders = [...this.hotel.colliders, ...this.city.colliders];
@@ -258,6 +290,7 @@ export class WorldEngine {
 
     this.bindUI();
     this.renderHotbar();
+    this.updateHealthHud();
     this.renderDiscoveryList();
     this.animate();
   }
@@ -325,11 +358,22 @@ export class WorldEngine {
       if (this.activeVehicle) {
         this.exitVehicle();
       }
+      this.knockedOut = false;
+      this.dom.knockoutOverlay.classList.add('hidden');
+      this.health = this.maxHealth;
+      this.damageFlash = 0;
+      this.hurtCooldown = 0;
+      this.sittingHealAccum = 0;
+      this.updateHealthHud();
       this.setPaused(false);
       this.player.placeInBed();
       this.dom.eyelid.classList.remove('awake');
       setTimeout(() => this.dom.eyelid.classList.add('awake'), 350);
-      this.showToast('Suite 204', 'Back in your king bed at The Grand Meridian. Press SPACE to get up.');
+      this.showToast('Suite 204', 'Back in your king bed at The Grand Meridian (100 HP). Press SPACE to get up.');
+    });
+
+    this.dom.btnRecover.addEventListener('click', () => {
+      this.recoverFromKnockout();
     });
 
     this.dom.btnToggleAudio.addEventListener('click', () => {
@@ -371,7 +415,7 @@ export class WorldEngine {
     window.addEventListener(
       'wheel',
       (e) => {
-        if (!this.started || this.paused || this.playingClaw || this.ridingSlide || this.activeVehicle) {
+        if (!this.started || this.paused || this.knockedOut || this.playingClaw || this.ridingSlide || this.activeVehicle) {
           return;
         }
         if (this.player.mode !== 'walking' && this.player.mode !== 'sitting') return;
@@ -383,7 +427,7 @@ export class WorldEngine {
 
     // Right-click uses active hotbar item (drink/eat/read/squeeze/admire)
     this.canvas.addEventListener('contextmenu', (e) => {
-      if (this.started && !this.paused && !this.playingClaw && !this.ridingSlide && !this.activeVehicle) {
+      if (this.started && !this.paused && !this.knockedOut && !this.playingClaw && !this.ridingSlide && !this.activeVehicle) {
         if (this.player.mode === 'walking' || this.player.mode === 'sitting') {
           e.preventDefault();
           this.sound.unlock();
@@ -398,6 +442,17 @@ export class WorldEngine {
         if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'Enter') {
           e.preventDefault();
           this.beginFromTitle(true);
+        }
+        return;
+      }
+
+      if (this.knockedOut) {
+        if (
+          (e.code === 'Space' || e.code === 'Enter') &&
+          this.elapsed >= this.knockoutReadyAt
+        ) {
+          e.preventDefault();
+          this.recoverFromKnockout();
         }
         return;
       }
@@ -604,8 +659,11 @@ export class WorldEngine {
     const res = this.inventory.addItem(itemId);
     if (res.ok && res.item) {
       const slotNum = res.slotIndex + 1;
+      const perks: string[] = [];
+      if (res.item.healAmount) perks.push(`+${res.item.healAmount} HP`);
+      if (res.item.boostSeconds) perks.push(`+28% speed for ${res.item.boostSeconds}s`);
       const hint = res.item.consumable
-        ? `Slot ${slotNum} • Press F or Right-Click to ${res.item.useVerb.toLowerCase()} (+28% speed for ${res.item.boostSeconds}s).`
+        ? `Slot ${slotNum} • Press F or Right-Click to ${res.item.useVerb.toLowerCase()}${perks.length > 0 ? ` (${perks.join(' • ')})` : ''}.`
         : `Slot ${slotNum} • Press F or Right-Click to ${res.item.useVerb.toLowerCase()}!`;
       this.showToast(`Picked Up: ${res.item.name}`, hint);
     }
@@ -616,6 +674,129 @@ export class WorldEngine {
     if (res.used && res.animKind) {
       this.heldItem.triggerUseAnimation(res.animKind);
     }
+  }
+
+  private handleHardLanding(fallDist: number, impactSpeed: number, landPos: THREE.Vector3): void {
+    if (!this.started || this.paused || this.knockedOut) return;
+
+    // Rooftop Sky Pool & Hot Tub cushion falls cleanly!
+    const inPool =
+      landPos.x >= -7.9 &&
+      landPos.x <= 1.9 &&
+      landPos.z >= -13.2 &&
+      landPos.z <= -7.6 &&
+      landPos.y >= 9.4 &&
+      landPos.y <= 11.4;
+    const inHotTub =
+      Math.hypot(landPos.x - 5.9, landPos.z + 10.4) <= 2.4 &&
+      landPos.y >= 9.8 &&
+      landPos.y <= 11.5;
+
+    if (inPool || inHotTub) {
+      this.sound.playWaterSplash();
+      this.showToast('CANNONBALL!', 'Water cushioned your fall (0 damage).');
+      return;
+    }
+
+    const damage = Math.min(95, Math.max(8, Math.round((fallDist - 2.6) * 9.5 + Math.max(0, impactSpeed - 10) * 1.4)));
+    const intensity = Math.min(1, damage / 55);
+    this.player.triggerCameraHit(intensity, Math.random() < 0.5 ? -1 : 1);
+    this.sound.playFallHurt(intensity);
+    this.applyDamage(
+      damage,
+      `Hard Fall (${fallDist.toFixed(1)}m)!`,
+      `Took ${damage} fall damage. Grab food or coffee to heal up!`,
+      0.45
+    );
+  }
+
+  private applyDamage(amount: number, speaker: string, text: string, cooldown = 0.65): void {
+    if (this.knockedOut || amount <= 0) return;
+    this.health = Math.max(0, Math.round(this.health - amount));
+    this.hurtCooldown = Math.max(this.hurtCooldown, cooldown);
+    this.damageFlash = Math.min(1, this.damageFlash + Math.max(0.45, amount / 50));
+    this.showHealthDelta(-amount);
+    this.updateHealthHud();
+
+    if (this.health <= 0) {
+      this.triggerKnockout(speaker);
+    } else {
+      this.showToast(speaker, text);
+    }
+  }
+
+  private healPlayer(amount: number, silent = false): number {
+    if (this.knockedOut || amount <= 0) return 0;
+    const prev = this.health;
+    this.health = Math.min(this.maxHealth, Math.round(this.health + amount));
+    const gained = this.health - prev;
+    if (gained > 0) {
+      if (!silent) {
+        this.sound.playHeal();
+        this.showHealthDelta(gained);
+      }
+      this.updateHealthHud();
+    }
+    return gained;
+  }
+
+  private triggerKnockout(cause: string): void {
+    this.knockedOut = true;
+    this.knockoutReadyAt = this.elapsed + 0.8;
+    this.damageFlash = 0.85;
+    this.player.clearKeys();
+    this.player.exitPointerLock();
+    this.sound.playKnockout();
+    this.dom.knockoutReason.textContent = `${cause} Paramedics brought you safely back to The Grand Meridian.`;
+    this.dom.knockoutOverlay.classList.remove('hidden');
+    this.dom.interactPrompt.classList.add('hidden');
+    this.dom.toastBanner.classList.add('hidden');
+  }
+
+  private recoverFromKnockout(): void {
+    if (!this.knockedOut) return;
+    if (this.ridingSlide) this.exitWaterslide();
+    if (this.playingClaw) this.exitClawMachine();
+    if (this.activeVehicle) this.exitVehicle();
+    this.knockedOut = false;
+    this.health = this.maxHealth;
+    this.hurtCooldown = 0;
+    this.damageFlash = 0;
+    this.sittingHealAccum = 0;
+    this.updateHealthHud();
+    this.dom.knockoutOverlay.classList.add('hidden');
+    this.dom.damageOverlay.style.opacity = '0';
+    this.dom.eyelid.classList.remove('awake');
+    this.player.placeInBed();
+    setTimeout(() => this.dom.eyelid.classList.add('awake'), 350);
+    this.showToast('Suite 204', 'Recovered at The Grand Meridian (100 HP). Press SPACE to get out of bed.');
+  }
+
+  private updateHealthHud(): void {
+    const pct = Math.max(0, Math.min(100, (this.health / this.maxHealth) * 100));
+    this.dom.healthBarFill.style.width = `${pct}%`;
+    this.dom.healthValue.textContent = String(Math.round(this.health));
+    this.dom.healthRow.classList.remove('healthy', 'caution', 'critical');
+    if (this.health > 60) {
+      this.dom.healthRow.classList.add('healthy');
+    } else if (this.health > 30) {
+      this.dom.healthRow.classList.add('caution');
+    } else {
+      this.dom.healthRow.classList.add('critical');
+    }
+  }
+
+  private showHealthDelta(delta: number): void {
+    const el = this.dom.healthDelta;
+    el.textContent = delta > 0 ? `+${Math.round(delta)}` : String(Math.round(delta));
+    el.classList.remove('hidden', 'hurt', 'heal');
+    el.classList.add(delta > 0 ? 'heal' : 'hurt');
+    if (this.healthDeltaTimeout !== null) {
+      window.clearTimeout(this.healthDeltaTimeout);
+    }
+    this.healthDeltaTimeout = window.setTimeout(() => {
+      el.classList.add('hidden');
+    }, 1500);
   }
 
   private renderHotbar(): void {
@@ -668,11 +849,15 @@ export class WorldEngine {
   private sleepInBed(): void {
     this.dom.eyelid.classList.remove('awake');
     this.player.placeInBed();
+    this.health = this.maxHealth;
+    this.damageFlash = 0;
+    this.sittingHealAccum = 0;
+    this.updateHealthHud();
     const label = this.sky.cyclePreset();
     this.sound.playDiscovery();
     setTimeout(() => {
       this.dom.eyelid.classList.add('awake');
-      this.showToast('Well Rested', `You wake up in Suite 204 to ${label} over Aurelia City. Press SPACE to get out of bed.`);
+      this.showToast('Well Rested', `You wake up in Suite 204 at 100 HP to ${label} over Aurelia City. Press SPACE to get out of bed.`);
     }, 650);
   }
 
@@ -1150,6 +1335,32 @@ export class WorldEngine {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     this.elapsed += dt;
 
+    if (this.hurtCooldown > 0) {
+      this.hurtCooldown = Math.max(0, this.hurtCooldown - dt);
+    }
+    if (this.damageFlash > 0) {
+      this.damageFlash = Math.max(0, this.damageFlash - dt * 1.9);
+    }
+    if (this.started && !this.paused && !this.knockedOut && this.player.mode === 'sitting' && this.health < this.maxHealth) {
+      this.sittingHealAccum += dt * 5.0;
+      if (this.sittingHealAccum >= 1) {
+        const gain = Math.floor(this.sittingHealAccum);
+        this.sittingHealAccum -= gain;
+        this.healPlayer(gain, true);
+      }
+    } else {
+      this.sittingHealAccum = 0;
+    }
+
+    const lowHpPulse =
+      this.started && !this.knockedOut && this.health > 0 && this.health <= 30
+        ? 0.22 + (Math.sin(this.elapsed * 4.5) * 0.5 + 0.5) * 0.24
+        : 0;
+    const vignetteAlpha = this.knockedOut
+      ? 0.65
+      : Math.max(this.damageFlash * 0.78, lowHpPulse);
+    this.dom.damageOverlay.style.opacity = vignetteAlpha.toFixed(3);
+
     // Update sky, hotel, city, and player
     this.sky.update(dt, this.player.position);
     this.player.update(
@@ -1157,7 +1368,7 @@ export class WorldEngine {
       this.camera,
       this.allColliders,
       this.hotel.ramps,
-      !this.started || this.paused,
+      !this.started || this.paused || this.knockedOut,
       this.elapsed
     );
 
@@ -1258,8 +1469,20 @@ export class WorldEngine {
             : String(v.gear);
       this.dom.driveGear.textContent = gear;
       this.dom.driveSpeedBar.style.width = `${Math.min(100, Math.round(speedRatio * 100))}%`;
+
+      const limitInfo = this.city.getRoadSpeedLimitAt(this.player.position);
+      if (limitInfo) {
+        this.dom.driveLimitVal.textContent = String(limitInfo.limitMph);
+        this.dom.driveLimitSign.classList.remove('hidden');
+        this.dom.driveLimitSign.classList.toggle('speeding', mph > limitInfo.limitMph + 5);
+      } else {
+        this.dom.driveLimitSign.classList.add('hidden');
+        this.dom.driveLimitSign.classList.remove('speeding');
+      }
     } else {
       this.sound.updateEngine(false, 0, false);
+      this.dom.driveLimitSign.classList.add('hidden');
+      this.dom.driveLimitSign.classList.remove('speeding');
     }
 
     if (this.playingClaw) {
@@ -1343,6 +1566,9 @@ export class WorldEngine {
       this.sky.nightFactor,
       this.ridingSlide
     );
+    if (this.hotel.elevatorMoving && this.hotel.isPlayerInElevator(this.player.position)) {
+      this.player.resetFallTracking();
+    }
     this.hotel.updateWater(
       this.elapsed,
       this.sky.sunDir,

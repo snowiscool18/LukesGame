@@ -839,4 +839,153 @@ export class SoundEngine {
     osc.start(now);
     osc.stop(now + 0.16);
   }
+
+  public playFallHurt(intensity = 0.7): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const scale = Math.max(0.35, Math.min(1, intensity));
+
+    // Low muffled landing thud
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(118, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.2);
+    gain.gain.setValueAtTime(0.28 * scale, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.24);
+
+    // Short low-passed noise thump
+    const len = Math.floor(this.ctx.sampleRate * 0.16);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.4);
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buf;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(520, now);
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.22 * scale, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    noise.connect(lp);
+    lp.connect(nGain);
+    nGain.connect(this.masterGain);
+    noise.start(now);
+    noise.stop(now + 0.17);
+  }
+
+  public playCarHit(intensity = 0.8): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const scale = Math.max(0.35, Math.min(1, intensity));
+
+    // Brief brake-screech chirp
+    const sLen = Math.floor(this.ctx.sampleRate * 0.14);
+    const sBuf = this.ctx.createBuffer(1, sLen, this.ctx.sampleRate);
+    const sData = sBuf.getChannelData(0);
+    for (let i = 0; i < sLen; i++) {
+      sData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / sLen, 0.8);
+    }
+    const screech = this.ctx.createBufferSource();
+    screech.buffer = sBuf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1750, now);
+    bp.Q.value = 3.6;
+    const sGain = this.ctx.createGain();
+    sGain.gain.setValueAtTime(0.18 * scale, now);
+    sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    screech.connect(bp);
+    bp.connect(sGain);
+    sGain.connect(this.masterGain);
+    screech.start(now);
+    screech.stop(now + 0.15);
+
+    // Metallic bumper punch (sawtooth + triangle)
+    const punchSaw = this.ctx.createOscillator();
+    const punchTri = this.ctx.createOscillator();
+    const pGain = this.ctx.createGain();
+    punchSaw.type = 'sawtooth';
+    punchTri.type = 'triangle';
+    punchSaw.frequency.setValueAtTime(165, now + 0.02);
+    punchSaw.frequency.exponentialRampToValueAtTime(38, now + 0.24);
+    punchTri.frequency.setValueAtTime(122, now + 0.02);
+    punchTri.frequency.exponentialRampToValueAtTime(32, now + 0.24);
+    pGain.gain.setValueAtTime(0.24 * scale, now + 0.02);
+    pGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    punchSaw.connect(pGain);
+    punchTri.connect(pGain);
+    pGain.connect(this.masterGain);
+    punchSaw.start(now + 0.02);
+    punchTri.start(now + 0.02);
+    punchSaw.stop(now + 0.27);
+    punchTri.stop(now + 0.27);
+
+    // Bandpass crunch noise
+    const cLen = Math.floor(this.ctx.sampleRate * 0.22);
+    const cBuf = this.ctx.createBuffer(1, cLen, this.ctx.sampleRate);
+    const cData = cBuf.getChannelData(0);
+    for (let i = 0; i < cLen; i++) {
+      cData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / cLen, 1.15);
+    }
+    const crunch = this.ctx.createBufferSource();
+    crunch.buffer = cBuf;
+    const cBp = this.ctx.createBiquadFilter();
+    cBp.type = 'bandpass';
+    cBp.frequency.setValueAtTime(860, now + 0.02);
+    cBp.Q.value = 1.1;
+    const cGain = this.ctx.createGain();
+    cGain.gain.setValueAtTime(0.26 * scale, now + 0.02);
+    cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+    crunch.connect(cBp);
+    cBp.connect(cGain);
+    cGain.connect(this.masterGain);
+    crunch.start(now + 0.02);
+    crunch.stop(now + 0.24);
+  }
+
+  public playHeal(): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const notes: [number, OscillatorType][] = [
+      [523.25, 'sine'],
+      [659.25, 'triangle'],
+    ];
+    notes.forEach(([freq, type], idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const t = now + idx * 0.1;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.095, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    });
+  }
+
+  public playKnockout(): void {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.exponentialRampToValueAtTime(28, now + 0.72);
+    gain.gain.setValueAtTime(0.32, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.78);
+  }
 }

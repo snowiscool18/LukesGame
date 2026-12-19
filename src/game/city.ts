@@ -34,6 +34,7 @@ import {
   updateParkedCarCollider,
   VehicleKind,
 } from './vehicles';
+import { buildRoadSigns, getRoadSpeedLimitAt } from './roadSigns';
 
 interface Pedestrian {
   group: THREE.Group;
@@ -62,6 +63,12 @@ export interface CityCallbacks {
   onPlayClawMachine: () => void;
   onClawPrizeWon: (prize: ClawPrizeInfo, totalWon: number, remaining: number) => void;
   onGiveItem: (itemId: string) => void;
+  onPlayerHitByCar?: (
+    damage: number,
+    vehicleName: string,
+    knockback: THREE.Vector3,
+    intensity: number
+  ) => void;
 }
 
 export class CityBuilder {
@@ -77,6 +84,7 @@ export class CityBuilder {
   private readonly fountainDrops: FountainDrop[] = [];
   private readonly buildingMats: THREE.MeshStandardMaterial[] = [];
   private readonly neonSignMats: THREE.MeshStandardMaterial[] = [];
+  private readonly roadSignMats: THREE.MeshStandardMaterial[] = [];
   private readonly lampGlowSprites: THREE.Sprite[] = [];
   private readonly lampGroundPools: THREE.MeshBasicMaterial[] = [];
   private readonly headlightSprites: THREE.Sprite[] = [];
@@ -115,6 +123,8 @@ export class CityBuilder {
     this.buildHorizonSkyline();
     this.buildHarborfrontAndBay();
     this.buildStreetFurnitureAndLights();
+    const roadSigns = buildRoadSigns(this.group, this.colliders);
+    this.roadSignMats.push(...roadSigns.signMats);
     this.buildTraffic();
     this.buildPedestrians();
 
@@ -123,6 +133,10 @@ export class CityBuilder {
     this.interactables.push(...this.shops.interactables);
 
     scene.add(this.group);
+  }
+
+  public getRoadSpeedLimitAt(pos: THREE.Vector3): { limitMph: number; roadName: string } | null {
+    return getRoadSpeedLimitAt(pos.x, pos.z);
   }
 
   private addSolid(
@@ -1856,6 +1870,10 @@ export class CityBuilder {
     for (let i = 0; i < this.neonSignMats.length; i++) {
       this.neonSignMats[i].emissiveIntensity = signEmissive;
     }
+    const roadSignGlow = THREE.MathUtils.lerp(0.06, 0.34, nightFactor);
+    for (let i = 0; i < this.roadSignMats.length; i++) {
+      this.roadSignMats[i].emissiveIntensity = roadSignGlow;
+    }
     const lampOpacity = THREE.MathUtils.lerp(0.1, 0.9, nightFactor);
     for (let i = 0; i < this.lampGlowSprites.length; i++) {
       (this.lampGlowSprites[i].material as THREE.SpriteMaterial).opacity = lampOpacity;
@@ -1919,7 +1937,7 @@ export class CityBuilder {
 
     // 5. Moving City Traffic (full non-overlapping spacing, red-light stopping, cross-traffic & player yield!)
     const safeDt = Math.min(dt, 0.05);
-    const playerOnStreet = !isDriving && playerPos.y < 1.2;
+    const playerOnStreet = !isDriving && playerPos.y < 1.35;
     for (let i = 0; i < this.vehicles.length; i++) {
       const v = this.vehicles[i];
       if (v.state !== 'traffic' || !v.axis || !v.dir || v.pos === undefined || v.minPos === undefined || v.maxPos === undefined) {
@@ -1929,6 +1947,7 @@ export class CityBuilder {
 
       let targetSpeed = v.cruiseSpeed ?? 10.5;
       let blockedHard = false;
+      let brakingForPlayerOnly = false;
       let nearestClearGap = Infinity;
       let obstacleHonk = false;
 
@@ -1937,20 +1956,15 @@ export class CityBuilder {
       const myHalfAlong = v.length * 0.5;
       const myHalfLat = v.width * 0.5;
 
-      // A) Yield cleanly to walking player on the street
+      // A) Brake & honk when walking player steps into the active lane (do NOT clamp nearestClearGap)
       if (playerOnStreet) {
         const lateral = v.axis === 'x' ? Math.abs(playerPos.z - vz) : Math.abs(playerPos.x - vx);
         const ahead = (v.axis === 'x' ? playerPos.x - vx : playerPos.z - vz) * v.dir;
         const bumperGap = ahead - myHalfAlong;
-        if (lateral < myHalfLat + 1.25 && bumperGap > -0.5 && bumperGap < 10.5) {
-          nearestClearGap = Math.min(nearestClearGap, bumperGap);
-          if (bumperGap < 4.5) {
-            targetSpeed = 0;
-            blockedHard = true;
-            obstacleHonk = true;
-          } else {
-            targetSpeed = Math.min(targetSpeed, (bumperGap - 3.5) * 1.15);
-          }
+        if (lateral < myHalfLat + 0.65 && bumperGap > 0.2 && bumperGap < 5.6) {
+          targetSpeed = 0;
+          obstacleHonk = true;
+          brakingForPlayerOnly = true;
         }
       }
 
@@ -2014,7 +2028,8 @@ export class CityBuilder {
 
       // D) Asymmetric braking/acceleration + HARD non-penetration clamp
       if (targetSpeed < v.curSpeed) {
-        v.curSpeed = Math.max(targetSpeed, v.curSpeed - 19.0 * safeDt);
+        const brakeDecel = brakingForPlayerOnly && !blockedHard ? 8.0 : 19.0;
+        v.curSpeed = Math.max(targetSpeed, v.curSpeed - brakeDecel * safeDt);
       } else {
         v.curSpeed = Math.min(targetSpeed, v.curSpeed + 6.0 * safeDt);
       }
@@ -2063,6 +2078,37 @@ export class CityBuilder {
         v.group.position.x = v.pos;
       } else {
         v.group.position.z = v.pos;
+      }
+
+      // Check car-vs-player impact (OBB footprint in lane axis)
+      if (playerOnStreet) {
+        const curVx = v.group.position.x;
+        const curVz = v.group.position.z;
+        const alongHit = (v.axis === 'x' ? playerPos.x - curVx : playerPos.z - curVz) * v.dir;
+        const latSigned = v.axis === 'x' ? playerPos.z - curVz : playerPos.x - curVx;
+        if (
+          Math.abs(alongHit) < myHalfAlong + 0.34 &&
+          Math.abs(latSigned) < myHalfLat + 0.34 &&
+          Math.abs(v.curSpeed) > 1.8
+        ) {
+          const speedMph = Math.abs(v.curSpeed) * 2.237;
+          const massMult =
+            v.kind === 'bus' ? 1.45 : v.kind === 'box_truck' ? 1.35 : v.kind === 'pickup' ? 1.18 : 1.0;
+          const damage = Math.min(85, Math.max(14, Math.round((speedMph * 1.15 + 6) * massMult)));
+          const fwdPush = Math.min(6.5, Math.abs(v.curSpeed) * 0.48) * v.dir;
+          const sideSign = latSigned === 0 ? (v.dir > 0 ? 1 : -1) : Math.sign(latSigned);
+          const sidePush = sideSign * 6.2;
+          const kb =
+            v.axis === 'x'
+              ? new THREE.Vector3(fwdPush, 3.8, sidePush)
+              : new THREE.Vector3(sidePush, 3.8, fwdPush);
+          v.curSpeed *= 0.22;
+          if (v.honkCooldown <= 0) {
+            this.sound.playHonk(v.heavyHorn);
+            v.honkCooldown = 3.0;
+          }
+          this.callbacks.onPlayerHitByCar?.(damage, v.displayName, kb, Math.min(1, damage / 55));
+        }
       }
 
       v.velX = Math.sin(v.heading) * v.curSpeed;

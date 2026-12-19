@@ -39,6 +39,7 @@ export interface ItemDefinition {
   consumable: boolean;
   useVerb: string;
   boostSeconds?: number;
+  healAmount?: number;
   description: string;
   excerpts?: string[];
   coverHex?: string;
@@ -53,6 +54,7 @@ export interface HotbarSlot {
 export interface InventoryCallbacks {
   onShowToast: (speaker: string, text: string) => void;
   onSpeedBoost: (seconds: number) => void;
+  onHeal?: (amount: number) => number;
   onChanged: () => void;
 }
 
@@ -70,6 +72,7 @@ export const ITEMS: Record<string, ItemDefinition> = {
     consumable: true,
     useVerb: 'Drink',
     boostSeconds: 25,
+    healAmount: 15,
     description: 'Rich lobby espresso shot brewed at The Grand Meridian.',
   },
   'luna-latte': {
@@ -82,6 +85,7 @@ export const ITEMS: Record<string, ItemDefinition> = {
     consumable: true,
     useVerb: 'Drink',
     boostSeconds: 30,
+    healAmount: 18,
     description: 'Velvety double-shot oat latte with cinnamon art from Luna Coffee.',
   },
   'sunset-spritz': {
@@ -94,6 +98,7 @@ export const ITEMS: Record<string, ItemDefinition> = {
     consumable: true,
     useVerb: 'Drink',
     boostSeconds: 22,
+    healAmount: 18,
     description: 'Chilled mango-citrus mocktail served at the Rooftop Sky Bar.',
   },
   'neon-slushie': {
@@ -106,6 +111,7 @@ export const ITEMS: Record<string, ItemDefinition> = {
     consumable: true,
     useVerb: 'Drink',
     boostSeconds: 18,
+    healAmount: 15,
     description: 'Ice-cold electric berry slushie poured fresh at Aurelia Mart.',
   },
   'roasted-tea': {
@@ -118,6 +124,7 @@ export const ITEMS: Record<string, ItemDefinition> = {
     consumable: true,
     useVerb: 'Drink',
     boostSeconds: 20,
+    healAmount: 18,
     description: 'Toasty stoneware-poured green tea from Midnight Ramen.',
   },
 
@@ -132,6 +139,7 @@ export const ITEMS: Record<string, ItemDefinition> = {
     consumable: true,
     useVerb: 'Eat',
     boostSeconds: 22,
+    healAmount: 28,
     description: 'Flaky laminated pastry with toasted almond cream from Aurelia Bakery.',
   },
   'macaron-box': {
@@ -144,6 +152,7 @@ export const ITEMS: Record<string, ItemDefinition> = {
     consumable: true,
     useVerb: 'Eat',
     boostSeconds: 20,
+    healAmount: 25,
     description: 'Ribboned gift box filled with rose, pistachio & lemon macarons.',
   },
   'honeycrisp-apple': {
@@ -156,6 +165,7 @@ export const ITEMS: Record<string, ItemDefinition> = {
     consumable: true,
     useVerb: 'Eat',
     boostSeconds: 15,
+    healAmount: 20,
     description: 'Crisp orchard-fresh apple delivered straight to Aurelia Mart.',
   },
   'cinema-popcorn': {
@@ -168,6 +178,7 @@ export const ITEMS: Record<string, ItemDefinition> = {
     consumable: true,
     useVerb: 'Eat',
     boostSeconds: 18,
+    healAmount: 22,
     description: 'Warm golden popcorn bucket from Starlight Cinema.',
   },
   'tonkotsu-ramen': {
@@ -180,6 +191,7 @@ export const ITEMS: Record<string, ItemDefinition> = {
     consumable: true,
     useVerb: 'Eat',
     boostSeconds: 30,
+    healAmount: 45,
     description: '18-hour silky broth with soft egg, nori & handmade noodles.',
   },
   'spicy-miso': {
@@ -192,6 +204,7 @@ export const ITEMS: Record<string, ItemDefinition> = {
     consumable: true,
     useVerb: 'Eat',
     boostSeconds: 25,
+    healAmount: 40,
     description: 'Fiery chili-sesame miso paired with crisp seared gyoza.',
   },
 
@@ -857,15 +870,20 @@ export class InventoryManager {
       if (item.boostSeconds) {
         this.callbacks.onSpeedBoost(item.boostSeconds);
       }
+      const healed =
+        item.healAmount && this.callbacks.onHeal
+          ? this.callbacks.onHeal(item.healAmount)
+          : 0;
       slot.count--;
       if (slot.count <= 0) {
         this.slots[this.selectedIndex] = null;
       }
+      const perks: string[] = [];
+      if (healed > 0) perks.push(`+${healed} HP`);
+      if (item.boostSeconds) perks.push(`+28% movement speed for ${item.boostSeconds}s`);
       this.callbacks.onShowToast(
         item.name,
-        item.boostSeconds
-          ? `Enjoyed ${item.name}! (+28% movement speed for ${item.boostSeconds}s)`
-          : `Enjoyed ${item.name}!`
+        perks.length > 0 ? `Enjoyed ${item.name}! (${perks.join(' • ')})` : `Enjoyed ${item.name}!`
       );
       this.callbacks.onChanged();
       return { used: true, animKind: 'sip' };

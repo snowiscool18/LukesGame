@@ -43,6 +43,12 @@ export class PlayerController {
   private getUpProgress = 0;
   private bobTimer = 0;
   private stepAccum = 0;
+  private airborne = false;
+  private fallPeakY = 5.0;
+  private suppressFallOnce = false;
+  private hitShake = 0;
+  private hitRoll = 0;
+  private hitPitch = 0;
 
   private sitEyePos = new THREE.Vector3();
   private sitReturnPos = new THREE.Vector3();
@@ -60,15 +66,26 @@ export class PlayerController {
   private readonly canvas: HTMLCanvasElement;
   private readonly onFootstep: (surface: SurfaceType, sprinting: boolean) => void;
   private readonly onWakeComplete: () => void;
+  private readonly onHardLanding?: (
+    fallDist: number,
+    impactSpeed: number,
+    landPos: THREE.Vector3
+  ) => void;
 
   constructor(
     canvas: HTMLCanvasElement,
     onFootstep: (surface: SurfaceType, sprinting: boolean) => void,
-    onWakeComplete: () => void
+    onWakeComplete: () => void,
+    onHardLanding?: (
+      fallDist: number,
+      impactSpeed: number,
+      landPos: THREE.Vector3
+    ) => void
   ) {
     this.canvas = canvas;
     this.onFootstep = onFootstep;
     this.onWakeComplete = onWakeComplete;
+    this.onHardLanding = onHardLanding;
     this.placeInBed();
     this.bindInputs();
   }
@@ -77,9 +94,31 @@ export class PlayerController {
     return this.keys.has(code);
   }
 
+  public resetFallTracking(): void {
+    this.airborne = false;
+    this.fallPeakY = this.position.y;
+    this.suppressFallOnce = false;
+  }
+
+  public applyKnockback(vx: number, vy: number, vz: number): void {
+    this.velocity.set(vx, vy, vz);
+    this.grounded = false;
+    this.airborne = false;
+    this.fallPeakY = this.position.y;
+    this.suppressFallOnce = true;
+  }
+
+  public triggerCameraHit(strength: number, rollDir = 1): void {
+    const s = THREE.MathUtils.clamp(strength, 0, 1);
+    this.hitShake = Math.max(this.hitShake, s);
+    this.hitRoll = rollDir * s * 0.14;
+    this.hitPitch = -s * 0.11;
+  }
+
   public enterDriving(): void {
     this.mode = 'driving';
     this.velocity.set(0, 0, 0);
+    this.resetFallTracking();
     this.driveLookYaw = 0;
     this.driveLookPitch = -0.04;
     this.driveLookIdleTime = 0;
@@ -92,11 +131,13 @@ export class PlayerController {
     this.pitch = -0.04;
     this.velocity.set(0, 0, 0);
     this.grounded = true;
+    this.resetFallTracking();
   }
 
   public enterClaw(): void {
     this.mode = 'claw';
     this.velocity.set(0, 0, 0);
+    this.resetFallTracking();
     this.clearKeys();
     this.exitPointerLock();
   }
@@ -108,11 +149,13 @@ export class PlayerController {
     this.pitch = -0.05;
     this.velocity.set(0, 0, 0);
     this.grounded = true;
+    this.resetFallTracking();
   }
 
   public enterWaterslide(): void {
     this.mode = 'waterslide';
     this.velocity.set(0, 0, 0);
+    this.resetFallTracking();
     this.clearKeys();
     this.exitPointerLock();
   }
@@ -124,6 +167,7 @@ export class PlayerController {
     this.pitch = 0.08;
     this.velocity.set(0, 0, 0);
     this.grounded = true;
+    this.resetFallTracking();
   }
 
   public canStandAt(x: number, z: number, y: number, colliders: AABBCollider[]): boolean {
@@ -137,6 +181,11 @@ export class PlayerController {
     this.yaw = this.bedPose.yaw;
     this.pitch = this.bedPose.pitch;
     this.getUpProgress = 0;
+    this.grounded = true;
+    this.resetFallTracking();
+    this.hitShake = 0;
+    this.hitRoll = 0;
+    this.hitPitch = 0;
   }
 
   public startGettingUp(): void {
@@ -145,6 +194,8 @@ export class PlayerController {
     this.getUpProgress = 0;
     this.position.copy(this.bedPose.standPos);
     this.velocity.set(0, 0, 0);
+    this.grounded = true;
+    this.resetFallTracking();
   }
 
   public sitAt(eyePos: THREE.Vector3, returnPos: THREE.Vector3, yaw: number): void {
@@ -155,6 +206,8 @@ export class PlayerController {
     this.yaw = yaw;
     this.pitch = 0.02;
     this.velocity.set(0, 0, 0);
+    this.grounded = true;
+    this.resetFallTracking();
   }
 
   public standUpFromSeat(): void {
@@ -162,6 +215,8 @@ export class PlayerController {
     this.mode = 'walking';
     this.position.copy(this.sitReturnPos);
     this.velocity.set(0, 0, 0);
+    this.grounded = true;
+    this.resetFallTracking();
   }
 
   public requestPointerLock(): void {
@@ -284,6 +339,13 @@ export class PlayerController {
     const safeDt = Math.min(dt, 0.05);
     if (this.coffeeBoostTimer > 0) {
       this.coffeeBoostTimer = Math.max(0, this.coffeeBoostTimer - safeDt);
+    }
+    if (this.hitShake > 0 || Math.abs(this.hitRoll) > 0.0005 || Math.abs(this.hitPitch) > 0.0005) {
+      const decay = Math.exp(-8.5 * safeDt);
+      this.hitShake *= decay;
+      this.hitRoll *= decay;
+      this.hitPitch *= decay;
+      if (this.hitShake < 0.005) this.hitShake = 0;
     }
 
     if (this.mode === 'driving') {
@@ -420,6 +482,16 @@ export class PlayerController {
 
     // Resolve Vertical + Floor + Ramp support
     const prevY = this.position.y;
+    const wasGrounded = this.grounded;
+    const preLandVelY = this.velocity.y;
+    if (!wasGrounded) {
+      if (!this.airborne) {
+        this.airborne = true;
+        this.fallPeakY = prevY;
+      } else {
+        this.fallPeakY = Math.max(this.fallPeakY, prevY);
+      }
+    }
     let nextY = prevY + this.velocity.y * safeDt;
 
     // Ceiling check if moving upward
@@ -438,19 +510,43 @@ export class PlayerController {
 
     // Floor & Ramp support detection
     const support = this.findSupportHeight(this.position.x, this.position.z, prevY, colliders, ramps);
+    let landedNow = false;
     if (nextY <= support.y) {
       nextY = support.y;
       this.velocity.y = 0;
       this.grounded = true;
       this.currentSurface = support.surface;
+      landedNow = true;
     } else if (this.grounded && this.velocity.y <= 0 && nextY - support.y <= 0.34 && support.fromRamp) {
       // Stick smoothly to stairs while walking downward
       nextY = support.y;
       this.velocity.y = 0;
       this.grounded = true;
       this.currentSurface = support.surface;
+      landedNow = true;
     } else {
       this.grounded = false;
+      if (!this.airborne) {
+        this.airborne = true;
+        this.fallPeakY = Math.max(prevY, nextY);
+      }
+    }
+
+    if (landedNow) {
+      if (!wasGrounded && this.airborne) {
+        const fallDist = this.fallPeakY - nextY;
+        const impactSpeed = Math.abs(preLandVelY);
+        if (!this.suppressFallOnce && fallDist >= 3.4 && impactSpeed >= 10.2) {
+          this.onHardLanding?.(
+            fallDist,
+            impactSpeed,
+            new THREE.Vector3(this.position.x, nextY, this.position.z)
+          );
+        }
+      }
+      this.airborne = false;
+      this.fallPeakY = nextY;
+      this.suppressFallOnce = false;
     }
 
     this.position.y = nextY;
@@ -544,8 +640,8 @@ export class PlayerController {
   private syncCamera(camera: THREE.PerspectiveCamera, elapsed: number, horizSpeed: number): void {
     camera.rotation.order = 'YXZ';
     camera.rotation.y = this.yaw;
-    camera.rotation.x = this.pitch;
-    camera.rotation.z = 0;
+    camera.rotation.x = this.pitch + this.hitPitch;
+    camera.rotation.z = this.hitRoll;
 
     if (this.mode === 'bed') {
       const breathe = Math.sin(elapsed * 1.3) * 0.014;
@@ -565,10 +661,13 @@ export class PlayerController {
     const bobAmp = Math.min(1, horizSpeed / 5.5) * (this.isSprinting ? 0.062 : 0.038);
     const bobY = Math.sin(this.bobTimer) * bobAmp;
     const bobX = Math.cos(this.bobTimer * 0.5) * bobAmp * 0.4;
+    const shakeAmp = this.hitShake > 0.01 ? this.hitShake * 0.095 : 0;
+    const shakeX = shakeAmp * Math.sin(elapsed * 58);
+    const shakeY = shakeAmp * Math.cos(elapsed * 71);
 
     camera.position.set(
-      this.position.x + Math.cos(this.yaw) * bobX,
-      this.position.y + this.eyeHeight + bobY,
+      this.position.x + Math.cos(this.yaw) * bobX + shakeX,
+      this.position.y + this.eyeHeight + bobY + shakeY,
       this.position.z - Math.sin(this.yaw) * bobX
     );
   }
