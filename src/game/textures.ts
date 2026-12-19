@@ -21,7 +21,7 @@ function toTexture(
   if (isColor) {
     tex.colorSpace = THREE.SRGBColorSpace;
   }
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tex;
 }

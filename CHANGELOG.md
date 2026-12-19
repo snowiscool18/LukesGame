@@ -2,6 +2,13 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.11 — 2026-12-19
+- **Hotel Lobby Checkered Marble Floor Z-Fighting Fix** ([src/game/city.ts](src/game/city.ts)):
+  - Split the hotel block's city sidewalk slab (`[-24, 24] × [-20, 14]`) into 4 disjoint perimeter aprons surrounding the hotel footprint (`[-16, 16] × [-16, 10]`) with proportionally scaled concrete tiling and bump maps, completely eliminating the coplanar `y = 0.0` overlap that caused sidewalk stripes to flicker through the lobby's black-and-cream checkered marble floor while keeping the granite curb coping and all lobby fixtures flush at `y = 0.0`.
+- **Sharper Grazing-Angle Textures & Cache Freshness** ([src/game/textures.ts](src/game/textures.ts), [server.js](server.js)):
+  - Raised procedural texture anisotropy from `4` to `8` so tiled floors stay crisp at shallow camera angles.
+  - Tightened `.html` `Cache-Control` headers to `no-cache, no-store, must-revalidate` so browsers always load the latest release version immediately after redeploys.
+
 ## v0.0.10 — 2026-12-19
 - **Finished Detailed Shop Interiors & 33 Interactions** ([src/game/shopDecor.ts](src/game/shopDecor.ts), [src/game/shops.ts](src/game/shops.ts)):
   - Rebuilt all 8 walk-in downtown shops with rounded furniture, baseboards, crown molding, welcome mats, pendant lamps, framed posters, custom canvas signage/menus/book spines/arcade CRT screens/movie stills, extra patrons, and animated details (spinning vinyl turntable in Metro Books, rotating copper bean roaster in Luna Coffee, swaying paper lanterns & rising stockpot steam in Midnight Ramen).

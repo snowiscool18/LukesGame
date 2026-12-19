@@ -173,14 +173,41 @@ export class CityBuilder {
       [96, 144],
     ];
 
+    const addSidewalkStrip = (sx0: number, sx1: number, sz0: number, sz1: number) => {
+      const sw = sx1 - sx0;
+      const sd = sz1 - sz0;
+      const stripMat = new THREE.MeshStandardMaterial({
+        map: createSidewalkTexture(Math.max(0.5, sw / 8), Math.max(0.5, sd / 5.667)),
+        bumpMap: createNoiseBumpTexture(0.32, Math.max(2, Math.round(sw / 3)), Math.max(2, Math.round(sd / 2.1))),
+        bumpScale: 0.02,
+        roughness: 0.74,
+        metalness: 0.03,
+      });
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.14, sd), stripMat);
+      strip.position.set((sx0 + sx1) / 2, -0.07, (sz0 + sz1) / 2);
+      strip.receiveShadow = true;
+      this.group.add(strip);
+      this.addSolid(sx0, sx1, -0.14, 0.0, sz0, sz1, 'marble');
+    };
+
     for (const [x0, x1] of colRanges) {
       for (const [z0, z1] of rowRanges) {
         const w = x1 - x0;
         const d = z1 - z0;
-        const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), sidewalkMat);
-        slab.position.set((x0 + x1) / 2, -0.07, (z0 + z1) / 2);
-        slab.receiveShadow = true;
-        this.group.add(slab);
+
+        if (x0 === -24 && x1 === 24 && z0 === -20 && z1 === 14) {
+          // Leave clean cutout for The Grand Meridian Hotel lobby floor [-16, 16] x [-16, 10] at y = 0.0
+          addSidewalkStrip(-24, 24, -20, -16);
+          addSidewalkStrip(-24, 24, 10, 14);
+          addSidewalkStrip(-24, -16, -16, 10);
+          addSidewalkStrip(16, 24, -16, 10);
+        } else {
+          const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), sidewalkMat);
+          slab.position.set((x0 + x1) / 2, -0.07, (z0 + z1) / 2);
+          slab.receiveShadow = true;
+          this.group.add(slab);
+          this.addSolid(x0, x1, -0.14, 0.0, z0, z1, 'marble');
+        }
 
         // Raised granite curb coping framing inner city blocks
         if (x0 >= -86 && x1 <= 86 && z0 >= -20 && z1 <= 82) {
@@ -197,8 +224,6 @@ export class CityBuilder {
           curbEdgeE.position.set(x1, -0.065, (z0 + z1) / 2);
           this.group.add(curbEdgeE);
         }
-
-        this.addSolid(x0, x1, -0.14, 0.0, z0, z1, 'marble');
       }
     }
 
