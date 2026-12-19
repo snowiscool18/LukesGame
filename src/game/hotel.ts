@@ -205,55 +205,55 @@ export class HotelBuilder {
     });
 
     // Ceiling underside of Floor 1 (y = 4.65..4.95) matching slabs
-    // North wing slab (excluding stairwell [10.5..15.7, -14.1..-4.0])
-    this.addBox(-16, 10.5, 4.65, 5.0, -16, -4.0, ceilingMat, true, 'carpet');
-    this.addBox(10.5, 16, 4.65, 5.0, -16, -14.0, ceilingMat, true, 'carpet');
-    // Corridor slab (excluding elevator shaft [-15.5..-12.0, -3.6..0.0])
-    this.addBox(-12.0, 16, 4.65, 5.0, -4.0, 0.5, hallCarpetMat, true, 'carpet');
-    this.addBox(-16, -12.0, 4.65, 5.0, -4.0, -3.55, ceilingMat, true, 'carpet');
-    this.addBox(-16, -12.0, 4.65, 5.0, -0.05, 0.5, ceilingMat, true, 'carpet');
+    // North wing slab (excluding stairwell [10.35..15.66, -14.0..-4.0])
+    this.addBox(-15.66, 10.35, 4.65, 5.0, -15.66, -4.0, ceilingMat, true, 'carpet');
+    this.addBox(10.6, 15.66, 4.65, 5.0, -15.66, -14.0, ceilingMat, true, 'carpet');
+    // Corridor slab (excluding elevator shaft [-15.65..-12.0, -3.75..0.15])
+    this.addBox(-12.0, 15.66, 4.65, 5.0, -4.0, 0.5, hallCarpetMat, true, 'carpet');
+    this.addBox(-15.66, -12.0, 4.65, 5.0, -4.0, -3.75, ceilingMat, true, 'carpet');
+    this.addBox(-15.66, -12.0, 4.65, 5.0, 0.15, 0.5, ceilingMat, true, 'carpet');
     // South wing slabs: Suite 202, Suite 204 (oak + bathroom tile), Suite 206
-    this.addBox(-16, -6.5, 4.65, 5.0, 0.5, 10, hallCarpetMat, true, 'carpet');
-    this.addBox(-3.5, 6.5, 4.65, 5.0, 0.5, 10, oakMat, true, 'wood');
-    this.addBox(-6.5, -3.5, 4.65, 5.0, 5.4, 10, oakMat, true, 'wood');
+    this.addBox(-15.66, -6.5, 4.65, 5.0, 0.5, 9.66, hallCarpetMat, true, 'carpet');
+    this.addBox(-3.5, 6.5, 4.65, 5.0, 0.5, 9.66, oakMat, true, 'wood');
+    this.addBox(-6.5, -3.5, 4.65, 5.0, 5.4, 9.66, oakMat, true, 'wood');
     this.addBox(-6.5, -3.5, 4.65, 5.0, 0.5, 5.4, bathTileMat, true, 'marble');
-    this.addBox(6.5, 16, 4.65, 5.0, 0.5, 10, hallCarpetMat, true, 'carpet');
+    this.addBox(6.5, 15.66, 4.65, 5.0, 0.5, 9.66, hallCarpetMat, true, 'carpet');
 
     // === FLOOR 3 ROOFTOP SLAB (y = 9.65..10.0) ===
     const roofDeckMat = new THREE.MeshStandardMaterial({
       color: '#c9bba7',
       roughness: 0.72,
     });
-    // Exclude elevator shaft [-15.5..-12.0, -3.55..-0.05] and stairwell [10.5..15.7, -14.0..-4.0]
-    this.addBox(-16, 10.5, 9.65, 10.0, -16, -4.0, roofDeckMat, true, 'marble');
-    this.addBox(10.5, 16, 9.65, 10.0, -16, -14.0, roofDeckMat, true, 'marble');
-    this.addBox(-12.0, 16, 9.65, 10.0, -4.0, 10, roofDeckMat, true, 'marble');
-    this.addBox(-16, -12.0, 9.65, 10.0, -4.0, -3.55, roofDeckMat, true, 'marble');
-    this.addBox(-16, -12.0, 9.65, 10.0, -0.05, 10, roofDeckMat, true, 'marble');
+    // Exclude elevator shaft [-15.65..-12.0, -3.75..0.15] and stairwell [10.35..15.65, -14.0..-4.0]
+    this.addBox(-15.65, 10.35, 9.65, 10.0, -15.65, -4.0, roofDeckMat, true, 'marble');
+    this.addBox(10.6, 15.65, 9.65, 10.0, -15.65, -14.0, roofDeckMat, true, 'marble');
+    this.addBox(-12.0, 15.65, 9.65, 10.0, -4.0, 9.65, roofDeckMat, true, 'marble');
+    this.addBox(-15.65, -12.0, 9.65, 10.0, -4.0, -3.75, roofDeckMat, true, 'marble');
+    this.addBox(-15.65, -12.0, 9.65, 10.0, 0.15, 9.65, roofDeckMat, true, 'marble');
 
     // === OUTER EXTERIOR WALLS (Floors 1 & 2, y = 0..10) ===
-    // North outer wall
-    this.addBox(-16, 16, 0, 10, -16, -15.65, facadeStone, true, 'marble', true);
+    // North outer wall (butts cleanly between West & East outer walls)
+    this.addBox(-15.65, 15.65, 0, 10, -16, -15.65, facadeStone, true, 'marble', true);
     // West outer wall
     this.addBox(-16, -15.65, 0, 10, -16, 10, facadeStone, true, 'marble', true);
     // East outer wall
     this.addBox(15.65, 16, 0, 10, -16, 10, facadeStone, true, 'marble', true);
 
     // South Facade — Floor 1 (Grand glass lobby front with wide central sliding doors [-2.6, +2.6])
-    this.addBox(-16, -13.5, 0, 5.0, 9.65, 10, facadeStone, true, 'marble', true);
-    this.addBox(13.5, 16, 0, 5.0, 9.65, 10, facadeStone, true, 'marble', true);
+    this.addBox(-15.65, -13.5, 0, 4.2, 9.65, 10, facadeStone, true, 'marble', true);
+    this.addBox(13.5, 15.65, 0, 4.2, 9.65, 10, facadeStone, true, 'marble', true);
     this.addBox(-13.5, -2.6, 0, 4.65, 9.75, 9.95, glassMat, true, 'marble');
     this.addBox(2.6, 13.5, 0, 4.65, 9.75, 9.95, glassMat, true, 'marble');
-    // Header lintel above lobby doors
-    this.addBox(-16, 16, 4.2, 5.15, 9.6, 10.15, darkBronze, true, 'marble', true);
+    // Header lintel above lobby doors (wraps corners cleanly by 6cm so it never z-fights side walls)
+    this.addBox(-16.06, 16.06, 4.2, 5.15, 9.6, 10.15, darkBronze, true, 'marble', true);
 
     // South Facade — Floor 2 (Panoramic window across Suite 204 [-6.5, +6.5] + framed corner suite windows!)
-    this.addBox(-16, -13.5, 5.0, 10, 9.65, 10, facadeStone, true, 'marble', true);
-    this.addBox(-7.0, -6.3, 5.0, 10, 9.65, 10, facadeStone, true, 'marble', true);
-    this.addBox(6.3, 7.0, 5.0, 10, 9.65, 10, facadeStone, true, 'marble', true);
-    this.addBox(13.5, 16, 5.0, 10, 9.65, 10, facadeStone, true, 'marble', true);
+    this.addBox(-15.65, -13.5, 5.15, 10, 9.65, 10, facadeStone, true, 'marble', true);
+    this.addBox(-7.0, -6.3, 5.55, 9.35, 9.65, 10, facadeStone, true, 'marble', true);
+    this.addBox(6.3, 7.0, 5.55, 9.35, 9.65, 10, facadeStone, true, 'marble', true);
+    this.addBox(13.5, 15.65, 5.15, 10, 9.65, 10, facadeStone, true, 'marble', true);
     // Low window sills & header trim
-    this.addBox(-13.5, 13.5, 5.0, 5.55, 9.65, 10.05, facadeStone, true, 'marble');
+    this.addBox(-13.5, 13.5, 5.15, 5.55, 9.65, 10.05, facadeStone, true, 'marble');
     this.addBox(-13.5, 13.5, 9.35, 10.15, 9.6, 10.2, darkBronze, true, 'marble');
     // Panoramic clear glass across Floor 2 South wall
     this.addBox(-13.5, -7.0, 5.55, 9.35, 9.78, 9.92, glassMat, true, 'marble');
@@ -328,9 +328,9 @@ export class HotelBuilder {
     });
     this.marqueeGlowMats.push(roofSignMat);
     const roofSign = new THREE.Mesh(new THREE.PlaneGeometry(13.0, 1.8), roofSignMat);
-    roofSign.position.set(0, 12.1, 10.06);
+    roofSign.position.set(0, 12.1, 10.07);
     this.group.add(roofSign);
-    this.addBox(-6.6, 6.6, 11.15, 13.05, 9.75, 10.02, darkBronze, false);
+    this.addBox(-6.6, 6.6, 11.15, 13.05, 9.74, 10.04, darkBronze, false);
 
     // Red-and-gold hotel welcome runner extending onto the sidewalk
     const runnerMat = new THREE.MeshStandardMaterial({ color: '#7e1f2d', roughness: 0.88 });
@@ -590,7 +590,7 @@ export class HotelBuilder {
     this.group.add(lobbyStairSign);
 
     // Under-stairs decorative wall on Floor 1 East lane so you naturally enter West lane going up
-    this.addBox(13.05, 15.65, 0, 3.2, -4.15, -3.85, walnut, true);
+    this.addBox(13.12, 15.65, 0, 3.2, -4.15, -3.85, walnut, true);
   }
 
   private buildFloor2AndSuite204(): void {
@@ -606,21 +606,21 @@ export class HotelBuilder {
 
     // === SUITE 204 PARTITION WALLS ===
     // West wall separating Suite 204 from Suite 202
-    this.addBox(-6.65, -6.4, y0, yTop, 0.4, 9.75, creamWall, true);
+    this.addBox(-6.65, -6.4, y0, yTop, 0.62, 9.65, creamWall, true);
     // East wall separating Suite 204 from Suite 206
-    this.addBox(6.4, 6.65, y0, yTop, 0.4, 9.75, creamWall, true);
+    this.addBox(6.4, 6.65, y0, yTop, 0.62, 9.65, creamWall, true);
 
     // North wall of Suite 204 (Z = 0.5) with doorway gap at X ∈ [2.7, 4.1]
-    this.addBox(-12.0, 2.7, y0, yTop, 0.35, 0.62, hallWall, true);
-    this.addBox(4.1, 15.7, y0, yTop, 0.35, 0.62, hallWall, true);
+    this.addBox(-11.92, 2.7, y0, yTop, 0.35, 0.62, hallWall, true);
+    this.addBox(4.1, 15.65, y0, yTop, 0.35, 0.62, hallWall, true);
     // Transom above Suite 204 door
     this.addBox(2.7, 4.1, y0 + 2.55, yTop, 0.35, 0.62, hallWall, true);
     // Warm cream inner lining on Suite 204 north wall
     this.addBox(-6.4, 2.7, y0, yTop, 0.62, 0.68, creamWall, false);
     this.addBox(4.1, 6.4, y0, yTop, 0.62, 0.68, creamWall, false);
 
-    // North Corridor Wall (Z = -4.0) from X = -12.0 to X = +10.5 (leaving stairwell open at +10.5..+15.6!)
-    this.addBox(-12.0, 10.5, y0, yTop, -4.2, -3.95, hallWall, true);
+    // North Corridor Wall (Z = -4.0) from X = -11.92 to X = +10.35 (leaving stairwell open at +10.5..+15.6!)
+    this.addBox(-11.92, 10.35, y0, yTop, -4.2, -3.95, hallWall, true);
     // West Corridor Wall framing elevator shaft (X = -12.0, leaving opening Z ∈ [-2.7, -0.9])
     this.addBox(-12.18, -11.92, y0, yTop, -4.0, -2.7, hallWall, true);
     this.addBox(-12.18, -11.92, y0, yTop, -0.9, 0.5, hallWall, true);
@@ -732,7 +732,7 @@ export class HotelBuilder {
 
     // === EN-SUITE BATHROOM PARTITIONS (X ∈ [-6.4, -3.5], Z ∈ [0.68, 5.4]) ===
     this.addBox(-3.62, -3.42, y0, yTop, 0.68, 3.0, creamWall, true);
-    this.addBox(-3.62, -3.42, y0, yTop, 4.4, 5.45, creamWall, true);
+    this.addBox(-3.62, -3.42, y0, yTop, 4.4, 5.3, creamWall, true);
     this.addBox(-3.62, -3.42, y0 + 2.5, yTop, 3.0, 4.4, creamWall, true);
     this.addBox(-6.4, -3.42, y0, yTop, 5.3, 5.5, creamWall, true);
 
@@ -808,8 +808,8 @@ export class HotelBuilder {
     });
     const wallMat = new THREE.MeshStandardMaterial({ color: '#e5ddd0', roughness: 0.82 });
 
-    // Stairwell West enclosure wall (X = 10.45, Z ∈ [-15.7, -4.0]) separating stairwell from interior rooms
-    this.addBox(10.35, 10.6, 0, 10.0, -15.7, -4.0, wallMat, true);
+    // Stairwell West enclosure wall (X = 10.45, Z ∈ [-15.65, -4.0]) separating stairwell from interior rooms
+    this.addBox(10.35, 10.6, 0, 10.0, -15.65, -4.0, wallMat, true);
 
     // Helper to build a visual flight of steps + silky smooth RampCollider
     const buildFlight = (
@@ -872,12 +872,13 @@ export class HotelBuilder {
     this.group.add(stairLight);
 
     // Floor 3 Rooftop Stairwell safety glass railing guarding the West opening & sides
-    this.addBox(10.5, 13.05, 10.0, 11.2, -4.15, -3.95, glassRail, true);
-    this.addBox(10.45, 10.65, 10.0, 11.2, -14.1, -4.0, glassRail, true);
-    this.addBox(10.5, 15.65, 10.0, 11.2, -14.2, -14.0, glassRail, true);
-    // Brass top cap rail
-    this.addBox(10.45, 13.1, 11.18, 11.26, -4.18, -3.92, railBrass, false);
-    this.addBox(10.42, 10.68, 11.18, 11.26, -14.15, -3.95, railBrass, false);
+    this.addBox(10.45, 10.65, 10.0, 11.18, -14.2, -3.95, glassRail, true);
+    this.addBox(10.65, 13.05, 10.0, 11.18, -4.15, -3.95, glassRail, true);
+    this.addBox(10.65, 15.65, 10.0, 11.18, -14.2, -14.0, glassRail, true);
+    // Brass top cap rails (non-overlapping corners)
+    this.addBox(10.42, 10.68, 11.18, 11.26, -14.23, -3.92, railBrass, false);
+    this.addBox(10.68, 13.1, 11.18, 11.26, -4.18, -3.92, railBrass, false);
+    this.addBox(10.68, 15.65, 11.18, 11.26, -14.23, -13.97, railBrass, false);
   }
 
   private buildElevator(): void {
@@ -889,18 +890,18 @@ export class HotelBuilder {
     });
     const shaftWallMat = new THREE.MeshStandardMaterial({ color: '#1b1f29', roughness: 0.85 });
 
-    // Outer shaft walls spanning Floors 1..3 + Rooftop penthouse (y = 0..13.4)
-    this.addBox(-15.65, -15.35, 0, 13.4, -3.65, 0.05, shaftWallMat, true);
-    this.addBox(-15.5, -11.9, 0, 13.4, -3.75, -3.5, shaftWallMat, true);
-    this.addBox(-15.5, -11.9, 0, 13.4, -0.1, 0.15, shaftWallMat, true);
+    // Outer shaft walls spanning Floors 1..3 + Rooftop penthouse (y = 0..13.25)
+    this.addBox(-15.65, -15.35, 0, 13.25, -3.75, 0.15, shaftWallMat, true);
+    this.addBox(-15.35, -11.9, 0, 13.25, -3.75, -3.5, shaftWallMat, true);
+    this.addBox(-15.35, -11.9, 0, 13.25, -0.1, 0.15, shaftWallMat, true);
     // Rooftop elevator penthouse enclosure top & east framing
-    this.addBox(-15.65, -11.85, 13.25, 13.55, -3.75, 0.15, shaftWallMat, true);
-    this.addBox(-12.15, -11.9, 10.0, 13.4, -3.7, -2.7, shaftWallMat, true);
-    this.addBox(-12.15, -11.9, 10.0, 13.4, -0.9, 0.1, shaftWallMat, true);
-    this.addBox(-12.15, -11.9, 12.75, 13.4, -2.7, -0.9, shaftWallMat, true);
+    this.addBox(-15.68, -11.85, 13.25, 13.55, -3.78, 0.18, shaftWallMat, true);
+    this.addBox(-12.15, -11.9, 10.0, 13.25, -3.5, -2.7, shaftWallMat, true);
+    this.addBox(-12.15, -11.9, 10.0, 13.25, -0.9, -0.1, shaftWallMat, true);
+    this.addBox(-12.15, -11.9, 12.75, 13.25, -2.7, -0.9, shaftWallMat, true);
     // Floor 1 east shaft framing
-    this.addBox(-12.15, -11.9, 0, 4.65, -3.7, -2.7, shaftWallMat, true);
-    this.addBox(-12.15, -11.9, 0, 4.65, -0.9, 0.1, shaftWallMat, true);
+    this.addBox(-12.15, -11.9, 0, 4.65, -3.5, -2.7, shaftWallMat, true);
+    this.addBox(-12.15, -11.9, 0, 4.65, -0.9, -0.1, shaftWallMat, true);
     this.addBox(-12.15, -11.9, 2.75, 4.65, -2.7, -0.9, shaftWallMat, true);
 
     // Shaft doors + call buttons on Floors 1, 2, 3

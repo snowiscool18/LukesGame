@@ -118,8 +118,11 @@ export function buildLuxuryRooftopLounge(
     g.add(glass);
     addCol(minX, maxX, y0, y0 + 1.28, minZ, maxZ);
 
+    const isEW = w >= d;
+    const rw = w + 0.04;
+    const rd = isEW ? d + 0.04 : d - 0.04;
     const rail = new THREE.Mesh(
-      new RoundedBoxGeometry(w + 0.04, 0.075, d + 0.04, 2, 0.02),
+      new RoundedBoxGeometry(rw, 0.075, rd, 2, 0.02),
       brassMat
     );
     rail.position.set((minX + maxX) / 2, y0 + 1.3, (minZ + maxZ) / 2);
@@ -127,8 +130,8 @@ export function buildLuxuryRooftopLounge(
   };
   addParapet(-16, 16, -16, -15.78);
   addParapet(-16, 16, 9.78, 10);
-  addParapet(-16, -15.78, -16, 10);
-  addParapet(15.78, 16, -16, 10);
+  addParapet(-16, -15.78, -15.78, 9.78);
+  addParapet(15.78, 16, -15.78, 9.78);
 
   // Subtle warm teak sun-deck planks inlay around pool & loungers
   const poolDeck = new THREE.Mesh(

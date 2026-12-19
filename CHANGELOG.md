@@ -2,6 +2,12 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.16 — 2026-12-19
+- **Fix Exterior Hotel Wall, Slab & Rooftop Z-Fighting** ([src/game/hotel.ts](src/game/hotel.ts), [src/game/rooftopLounge.ts](src/game/rooftopLounge.ts)):
+  - **Floor 2 & Rooftop Slab Insets**: Inset all Floor 2 interior/corridor slabs (`ceilingMat`, `hallCarpetMat`, `oakMat`, `bathTileMat`) slightly inside the 35cm exterior stone walls (`±15.66`, `-15.66`, `+9.66`) and stopped all 5 Floor 3 `roofDeckMat` slabs flush at the inner stone wall faces (`±15.65`, `-15.65`, `+9.65`), eliminating the flickering dark horizontal stripe along the hotel side walls and roofline.
+  - **Clean Exterior Wall Corners & Bronze Lintel Return**: Trimmed the North wall and South Floor 1/2 corner piers cleanly between the East and West exterior walls, projected the Floor 1 dark-bronze lintel 6cm proud past the East/West corners as a clean architectural return, and stacked South Floor 2 stone piers and sill cleanly between the bronze bands.
+  - **Rooftop Parapets, Sign & Interior Joint Cleanup**: Trimmed West/East rooftop glass parapets and brass top rails inside North/South runs so all 4 corners meet without overlap, nudged the rooftop crown sign proud of the South brass rail, and resolved remaining coplanar overlaps across Suite 204 partitions, Floor 2 corridor walls, stairwell railings/wall, under-stairs wall, and elevator shaft/penthouse cap (`0` static coplanar conflicts remaining across all 88 boxes in `hotel.ts`).
+
 ## v0.0.15 — 2026-12-19
 - **Suite 204 Luxury Porcelain Toilet Alcove & Detailed Vanity Overhaul** ([src/game/suiteBathroom.ts](src/game/suiteBathroom.ts), [src/game/suiteFurniture.ts](src/game/suiteFurniture.ts), [src/game/audio.ts](src/game/audio.ts)):
   - **Sculpted 1-Piece Porcelain Toilet & Alcove**: Added a skirted oval porcelain toilet with contoured seat ring, brass hinge brackets, upright lid, clear turquoise bowl water, cistern tank, rotating brass side flush lever, chrome supply valve & braided stainless hose, and interactive **`E` — "Flush Luxury Toilet"** (animated vortex swirl & synthesized Web Audio flush/refill SFX via `playToiletFlush`). Surrounded with a wall-mounted brass TP holder & roll, floating walnut/marble over-toilet shelf (2 spare TP rolls, ceramic reed diffuser, potted eucalyptus), framed botanical print, brush caddy, brass pedal trash bin, and a heated multi-bar brass towel warmer with draped towel.
