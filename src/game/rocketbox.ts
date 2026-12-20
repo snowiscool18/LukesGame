@@ -723,12 +723,9 @@ export type SwimwearPattern =
   | 'color_block'
   | 'metallic';
 
-export type SwimwearCut = 'classic' | 'high_cut' | 'cheeky' | 'tie_side';
-
 interface SunbatherStylePreset {
   name: string;
   pattern: SwimwearPattern;
-  cut: SwimwearCut;
   bikiniTargetHue: number; // degrees (used for floral hue-shift)
   bikiniSatMul: number;
   bikiniValMul: number;
@@ -742,7 +739,6 @@ const SUNBATHER_PRESETS: Record<SwimwearVariant, SunbatherStylePreset> = {
   0: {
     name: 'Classic Hibiscus Floral',
     pattern: 'floral',
-    cut: 'classic',
     bikiniTargetHue: 356,
     bikiniSatMul: 1.06,
     bikiniValMul: 1.08,
@@ -753,7 +749,6 @@ const SUNBATHER_PRESETS: Record<SwimwearVariant, SunbatherStylePreset> = {
   1: {
     name: 'Sleek Solid Minimalist',
     pattern: 'solid',
-    cut: 'cheeky',
     bikiniTargetHue: 0,
     bikiniSatMul: 0,
     bikiniValMul: 1,
@@ -765,7 +760,6 @@ const SUNBATHER_PRESETS: Record<SwimwearVariant, SunbatherStylePreset> = {
   2: {
     name: 'Nautical Cabana Stripes',
     pattern: 'stripes',
-    cut: 'high_cut',
     bikiniTargetHue: 220,
     bikiniSatMul: 1,
     bikiniValMul: 1,
@@ -776,7 +770,6 @@ const SUNBATHER_PRESETS: Record<SwimwearVariant, SunbatherStylePreset> = {
   3: {
     name: 'Retro Polka Dot',
     pattern: 'polka_dot',
-    cut: 'tie_side',
     bikiniTargetHue: 354,
     bikiniSatMul: 1,
     bikiniValMul: 1,
@@ -787,7 +780,6 @@ const SUNBATHER_PRESETS: Record<SwimwearVariant, SunbatherStylePreset> = {
   4: {
     name: 'Coastal Gingham Check',
     pattern: 'gingham',
-    cut: 'classic',
     bikiniTargetHue: 208,
     bikiniSatMul: 1,
     bikiniValMul: 1,
@@ -798,7 +790,6 @@ const SUNBATHER_PRESETS: Record<SwimwearVariant, SunbatherStylePreset> = {
   5: {
     name: 'Safari Leopard Print',
     pattern: 'leopard',
-    cut: 'cheeky',
     bikiniTargetHue: 32,
     bikiniSatMul: 1,
     bikiniValMul: 1,
@@ -809,7 +800,6 @@ const SUNBATHER_PRESETS: Record<SwimwearVariant, SunbatherStylePreset> = {
   6: {
     name: 'Sunset Ombré',
     pattern: 'ombre',
-    cut: 'high_cut',
     bikiniTargetHue: 24,
     bikiniSatMul: 1,
     bikiniValMul: 1,
@@ -820,7 +810,6 @@ const SUNBATHER_PRESETS: Record<SwimwearVariant, SunbatherStylePreset> = {
   7: {
     name: 'Tropical Palm Leaf',
     pattern: 'palm',
-    cut: 'cheeky',
     bikiniTargetHue: 158,
     bikiniSatMul: 1,
     bikiniValMul: 1,
@@ -831,7 +820,6 @@ const SUNBATHER_PRESETS: Record<SwimwearVariant, SunbatherStylePreset> = {
   8: {
     name: 'Color-Block Sporty',
     pattern: 'color_block',
-    cut: 'high_cut',
     bikiniTargetHue: 218,
     bikiniSatMul: 1,
     bikiniValMul: 1,
@@ -842,7 +830,6 @@ const SUNBATHER_PRESETS: Record<SwimwearVariant, SunbatherStylePreset> = {
   9: {
     name: 'Shimmer Metallic Luxe',
     pattern: 'metallic',
-    cut: 'tie_side',
     bikiniTargetHue: 38,
     bikiniSatMul: 1,
     bikiniValMul: 1,
@@ -853,7 +840,6 @@ const SUNBATHER_PRESETS: Record<SwimwearVariant, SunbatherStylePreset> = {
   10: {
     name: 'Tropical Turquoise Floral',
     pattern: 'floral',
-    cut: 'cheeky',
     bikiniTargetHue: 182,
     bikiniSatMul: 1.05,
     bikiniValMul: 1.12,
@@ -1099,7 +1085,7 @@ function applySunbatherVariantMaps(root: THREE.Object3D, variant: SwimwearVarian
           const totalPx = W * H;
           // Mask values: 0 = skin/other, 1 = pink bikini fabric, 2 = white petal connected to bikini
           const bikiniMask = new Uint8Array(totalPx);
-          const whiteMask = !isFloral || preset.cut !== 'classic' ? new Uint8Array(totalPx) : null;
+          const whiteMask = !isFloral ? new Uint8Array(totalPx) : null;
           const queue: number[] = [];
 
           for (let p = 0; p < totalPx; p++) {
@@ -1133,9 +1119,8 @@ function applySunbatherVariantMaps(root: THREE.Object3D, variant: SwimwearVarian
             }
           }
 
-          // Connected-component petal flood-fill for non-floral patterns OR non-classic cuts
-          const needsPetalMask = !isFloral || preset.cut !== 'classic';
-          if (whiteMask && needsPetalMask) {
+          // Flood-fill adjacent white hibiscus petals (only for non-floral patterns) so zero old flowers remain
+          if (whiteMask) {
             for (let y = 1; y < H - 1; y++) {
               const row = y * W;
               for (let x = 1; x < W - 1; x++) {
@@ -1173,113 +1158,6 @@ function applySunbatherVariantMaps(root: THREE.Object3D, variant: SwimwearVarian
                 bikiniMask[cur + W] = 2;
                 queue.push(cur + W);
               }
-            }
-          }
-
-          // Reshape bikini bottom cut in UV space (f021_body leg islands: v in [0.57, 0.68],
-          // left island u in [0, 0.34] and mirrored right island u in [0.66, 1.0]).
-          // s = 0 at CENTER BACK (glutes), s ≈ 0.52 at HIP/SIDE, s = 1 at CENTER FRONT.
-          if (preset.cut !== 'classic') {
-            const vMin = Math.floor(H * 0.57);
-            const vMax = Math.ceil(H * 0.68);
-            const leftMaxX = Math.floor(W * 0.34);
-            const rightMinX = Math.floor(W * 0.66);
-
-            // Save original unmodified pixels in this band so skin interpolation reads real skin
-            const origBand = d.slice(vMin * W * 4, (vMax + 8) * W * 4);
-            const readOrig = (x: number, y: number): [number, number, number] => {
-              const cy = Math.max(vMin, Math.min(vMax + 7, y));
-              const cx = Math.max(0, Math.min(W - 1, x));
-              const idx = ((cy - vMin) * W + cx) * 4;
-              return [origBand[idx], origBand[idx + 1], origBand[idx + 2]];
-            };
-
-            const applyCutToColumn = (x: number, s: number) => {
-              let topY = -1;
-              let botY = -1;
-              for (let y = vMin; y <= vMax; y++) {
-                if (bikiniMask[y * W + x] !== 0) {
-                  if (topY === -1) topY = y;
-                  botY = y;
-                }
-              }
-              if (topY === -1 || botY <= topY + 2) return;
-              const span = botY - topY;
-
-              let trimBottomPx = 0;
-              let trimTopPx = 0;
-
-              if (preset.cut === 'cheeky') {
-                // Concave curved Brazilian/cheeky arch raising the back lower hem while keeping front covered
-                if (s < 0.62) {
-                  const arch = Math.sin((s / 0.62) * Math.PI);
-                  const backBoost = Math.max(0, 1 - s / 0.42) * 0.22;
-                  trimBottomPx = Math.round(span * (0.28 * arch + backBoost));
-                }
-              } else if (preset.cut === 'high_cut') {
-                // Sleek '90s high-cut raising the leg-opening arc along outer hips
-                if (s > 0.16 && s < 0.88) {
-                  const arch = Math.sin(((s - 0.16) / 0.72) * Math.PI);
-                  trimBottomPx = Math.round(span * 0.30 * arch);
-                }
-              } else if (preset.cut === 'tie_side') {
-                // Slimmer hip/side strap band centered on s ≈ 0.50
-                if (s > 0.24 && s < 0.78) {
-                  const arch = Math.sin(((s - 0.24) / 0.54) * Math.PI);
-                  trimTopPx = Math.round(span * 0.22 * arch);
-                  trimBottomPx = Math.round(span * 0.22 * arch);
-                }
-              }
-
-              if (trimBottomPx <= 0 && trimTopPx <= 0) return;
-
-              const newTopY = Math.min(botY - 3, topY + trimTopPx);
-              const newBotY = Math.max(newTopY + 3, botY - trimBottomPx);
-
-              // Sample average real skin in a small horizontal patch above & below original fabric (eliminates streaks)
-              const sampleSkin = (cx: number, cy: number, fallback: [number, number, number]): [number, number, number] => {
-                let sr = 0; let sg = 0; let sb = 0; let cnt = 0;
-                for (let dx = -4; dx <= 4; dx += 2) {
-                  for (let dy = 0; dy <= 4; dy += 2) {
-                    const [pr, pg, pb] = readOrig(cx + dx, cy + dy);
-                    // Skip black background, fabric pixels, and pinkish anti-alias halos
-                    if (pr + pg + pb > 180 && pr >= pg && pb <= pg + 4) {
-                      sr += pr; sg += pg; sb += pb; cnt++;
-                    }
-                  }
-                }
-                return cnt > 0 ? [sr / cnt, sg / cnt, sb / cnt] : fallback;
-              };
-              const sTop = sampleSkin(x, Math.max(vMin, topY - 10), [206, 160, 132]);
-              const sBot = sampleSkin(x, Math.min(vMax + 4, botY + 6), sTop);
-
-              // Pad scan slightly past topY/botY to erase original anti-aliased pink border halo
-              const scanTop = Math.max(vMin, topY - 5);
-              const scanBot = Math.min(vMax + 4, botY + 5);
-              for (let y = scanTop; y <= scanBot; y++) {
-                if (y >= newTopY && y <= newBotY) continue;
-                const p = y * W + x;
-                const i = p * 4;
-                const isMasked = bikiniMask[p] !== 0;
-                const isHalo = !isMasked && d[i] > d[i + 1] + 10 && d[i + 2] > d[i + 1] - 4 && d[i] + d[i + 1] + d[i + 2] > 100;
-                if (!isMasked && !isHalo) continue;
-                // Mark as synthesized skin (cleared from bikiniMask)
-                bikiniMask[p] = 0;
-                const t = Math.max(0, Math.min(1, (y - topY) / Math.max(1, span)));
-                // Subtle contact shadow right along the reshaped fabric hem (first 2 px)
-                const distEdge = y < newTopY ? newTopY - y : y - newBotY;
-                const shadow = distEdge <= 2 ? 0.90 + distEdge * 0.04 : 1.0;
-                d[i] = Math.round((sTop[0] + (sBot[0] - sTop[0]) * t) * shadow);
-                d[i + 1] = Math.round((sTop[1] + (sBot[1] - sTop[1]) * t) * shadow);
-                d[i + 2] = Math.round((sTop[2] + (sBot[2] - sTop[2]) * t) * shadow);
-              }
-            };
-
-            for (let x = 0; x <= leftMaxX; x++) {
-              applyCutToColumn(x, x / leftMaxX);
-            }
-            for (let x = rightMinX; x < W; x++) {
-              applyCutToColumn(x, (W - 1 - x) / (W - 1 - rightMinX));
             }
           }
 
@@ -1345,15 +1223,13 @@ function applySunbatherVariantMaps(root: THREE.Object3D, variant: SwimwearVarian
               const shade = m === 2 ? Math.min(1.0, Math.max(0.72, (r * 0.299 + g * 0.587 + b * 0.114) / 235)) : Math.min(1.12, Math.max(0.32, v * 1.18));
 
               if (isFloral) {
-                if (m === 1) {
-                  const ns = s * satMul > 1 ? 1 : s * satMul;
-                  const nv = v * valMul > 1 ? 1 : v * valMul;
-                  const c = nv * ns;
-                  const off = nv - c;
-                  d[i] = Math.round((hr0 * c + off) * 255);
-                  d[i + 1] = Math.round((hg0 * c + off) * 255);
-                  d[i + 2] = Math.round((hb0 * c + off) * 255);
-                }
+                const ns = s * satMul > 1 ? 1 : s * satMul;
+                const nv = v * valMul > 1 ? 1 : v * valMul;
+                const c = nv * ns;
+                const off = nv - c;
+                d[i] = Math.round((hr0 * c + off) * 255);
+                d[i + 1] = Math.round((hg0 * c + off) * 255);
+                d[i + 2] = Math.round((hb0 * c + off) * 255);
               } else if (preset.pattern === 'solid') {
                 const [br, bg, bb] = preset.solidRgb ?? [28, 30, 35];
                 const sVal = Math.min(1.15, Math.max(0.45, shade));

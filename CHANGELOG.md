@@ -2,6 +2,10 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.32 — 2026-12-19
+- **Reverted Swimsuit Cut Reshaping** ([src/game/rocketbox.ts](src/game/rocketbox.ts)):
+  - Reverted `v0.0.31`'s UV bikini-bottom cut reshaping (`classic`, `high_cut`, `cheeky`, `tie_side`) back to the exact `v0.0.30` uniform cut while keeping all 10 distinct randomized swimsuit patterns (+ bonus turquoise floral #11).
+
 ## v0.0.31 — 2026-12-19
 - **4 Varied Swimsuit Cuts (`classic`, `high_cut`, `cheeky`, `tie_side`)** ([src/game/rocketbox.ts](src/game/rocketbox.ts)):
   - Added procedural UV bikini-bottom cut reshaping mapped to `Sports_Female_01`'s exact `f021_body` leg islands (`v ∈ [0.57, 0.68]`): **Classic Resort** (`0`, `4`), **High-Cut '90s** (`2`, `6`, `8`), **Cheeky / Brazilian Cut** (`1`, `5`, `7`, `10`), and **Thin Tie-Side** (`3`, `9`).
