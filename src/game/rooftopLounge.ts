@@ -22,6 +22,7 @@ import {
   SunbatherHandle,
   type SwimwearVariant,
 } from './humans';
+import { getShuffledSwimwearVariants } from './rocketbox';
 import { WaterslideController } from './waterslide';
 
 export interface RooftopResult {
@@ -431,16 +432,20 @@ export function buildLuxuryRooftopLounge(
     addCol(x - 0.52, x + 0.52, y0, y0 + 0.85, z - 1.02, z + 1.02);
   };
 
+  // Shuffle all 10 requested swimsuit styles (+ bonus turquoise floral) across all 11 rooftop women
+  const shuffledSuits = getShuffledSwimwearVariants();
+
   // Sunlit Row of 6 Loungers facing South toward the Aurelia skyline + 3 Realistic Sunbathing Women!
   addLounger(-5.8, 4.6, 0, '#2a6c7d', {
     skinHex: '#eab995',
     hairHex: '#3b2216',
     eyeHex: '#5c4228',
     lipHex: '#c85a62',
-    bikiniHex: '#e84855', // Coral-red bikini
+    bikiniHex: '#e84855',
     hasHat: true,
     sunglasses: 'aviator',
     pose: 0,
+    swimwearVariant: shuffledSuits[0],
   });
   addLounger(-3.5, 4.6, 0, '#f2e8d5'); // Open interactive lounger!
   addLounger(-1.2, 4.6, 0, '#e09f3e', {
@@ -448,10 +453,11 @@ export function buildLuxuryRooftopLounge(
     hairHex: '#181312',
     eyeHex: '#2e211b',
     lipHex: '#a95152',
-    bikiniHex: '#1ec4c7', // Turquoise bikini
+    bikiniHex: '#1ec4c7',
     hasHat: false,
     sunglasses: 'cateye',
     pose: 1,
+    swimwearVariant: shuffledSuits[1],
   });
   addLounger(1.1, 4.6, 0, '#d67465');
   addLounger(3.4, 4.6, 0, '#3e8c68', {
@@ -459,10 +465,11 @@ export function buildLuxuryRooftopLounge(
     hairHex: '#cc9c4d', // Honey-blonde layered waves
     eyeHex: '#3c6e8f',
     lipHex: '#d46d75',
-    bikiniHex: '#f7c948', // Sunny gold bikini
+    bikiniHex: '#f7c948',
     hasHat: false,
     sunglasses: 'none',
     pose: 2,
+    swimwearVariant: shuffledSuits[2],
   });
   addLounger(5.7, 4.6, 0, '#2b475c');
 
@@ -749,7 +756,7 @@ export function buildLuxuryRooftopLounge(
     avatarId: 'Sports_Female_01',
     gender: 'female',
     style: 'breaststroke',
-    swimwearVariant: 3, // Ocean Cobalt floral bikini, brunette
+    swimwearVariant: shuffledSuits[3],
     phase: 2.1,
   });
   breastSwimmer.position.set(-1.2, waterY, -11.5);
@@ -759,7 +766,7 @@ export function buildLuxuryRooftopLounge(
     avatarId: 'Sports_Female_01',
     gender: 'female',
     style: 'ring_float',
-    swimwearVariant: 4, // Emerald Palm floral bikini, auburn hair
+    swimwearVariant: shuffledSuits[4],
     ringColor: '#ffd166',
     sunglasses: 'cateye',
     phase: 1.2,
@@ -782,7 +789,7 @@ export function buildLuxuryRooftopLounge(
       angle: -2.35,
       avatarId: 'Sports_Female_01',
       gender: 'female',
-      swimwearVariant: 6, // Lavender Orchid floral bikini, natural blonde
+      swimwearVariant: shuffledSuits[5],
       pose: 0,
       phase: 0.6,
     },
@@ -797,7 +804,7 @@ export function buildLuxuryRooftopLounge(
       angle: 0.22,
       avatarId: 'Sports_Female_01',
       gender: 'female',
-      swimwearVariant: 5, // Berry Rose floral bikini, dark bun
+      swimwearVariant: shuffledSuits[6],
       pose: 2,
       drinkColor: '#ff6b81',
       sunglasses: 'aviator',
@@ -868,9 +875,9 @@ export function buildLuxuryRooftopLounge(
     swimwearVariant?: SwimwearVariant;
   }[] = [
     { avatarId: 'Sports_Male_04', gender: 'male', route: loopA, startIdx: 0, speed: 1.0, sunglasses: 'aviator' },
-    { avatarId: 'Sports_Female_01', gender: 'female', route: loopA, startIdx: 3, speed: 0.94, sunglasses: 'cateye', swimwearVariant: 7 },
+    { avatarId: 'Sports_Female_01', gender: 'female', route: loopA, startIdx: 3, speed: 0.94, sunglasses: 'cateye', swimwearVariant: shuffledSuits[7] },
     { avatarId: 'Male_Adult_01', gender: 'male', route: loopB, startIdx: 0, speed: 1.04, sunglasses: 'aviator' },
-    { avatarId: 'Sports_Female_01', gender: 'female', route: loopB, startIdx: 2, speed: 0.92, sunglasses: 'none', swimwearVariant: 8 },
+    { avatarId: 'Sports_Female_01', gender: 'female', route: loopB, startIdx: 2, speed: 0.92, sunglasses: 'none', swimwearVariant: shuffledSuits[8] },
     { avatarId: 'Sports_Male_01', gender: 'male', route: loopC, startIdx: 0, speed: 0.96, sunglasses: 'none' },
   ];
 
@@ -927,7 +934,7 @@ export function buildLuxuryRooftopLounge(
       cycle: ['drink', 'talk', 'idle_look_around'],
       period: 9.0,
       phase: 0.3,
-      swimwearVariant: 9, // Rose fuchsia floral bikini, brunette
+      swimwearVariant: shuffledSuits[9],
     },
     {
       avatarId: 'Male_Adult_06',
@@ -948,7 +955,7 @@ export function buildLuxuryRooftopLounge(
       cycle: ['phone_text', 'drink', 'idle_breathe'],
       period: 9.5,
       phase: 4.5,
-      swimwearVariant: 10, // Royal sapphire floral bikini, auburn hair
+      swimwearVariant: shuffledSuits[10],
     },
   ];
   for (const s of socialDefs) {

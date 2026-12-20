@@ -2,6 +2,12 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.30 — 2026-12-19
+- **10 Distinct Swimsuit Styles Randomly Mixed on the Rooftop** ([src/game/rocketbox.ts](src/game/rocketbox.ts), [src/game/humans.ts](src/game/humans.ts), [src/game/rooftopLounge.ts](src/game/rooftopLounge.ts)):
+  - Added procedural swimwear texture generation (`getPatternTile`, connected-component white hibiscus petal flood-fill removal, and per-piece UV bounding-box shading) supporting all 10 requested swimsuit styles: **Classic Hibiscus Floral**, **Sleek Solid Minimalist** (matte jet-black), **Nautical Cabana Stripes**, **Retro Polka Dot**, **Coastal Gingham Check**, **Safari Leopard Print**, **Sunset Ombré**, **Tropical Palm Leaf**, **Color-Block Sporty**, and **Shimmer Metallic Luxe**, plus a bonus **Tropical Turquoise Floral** (#11).
+  - Preserved realistic 3D fabric fold shading and custom skin SSS / wet eyes / moist lips shaders while cleanly clearing original white floral petals on all non-floral patterns.
+  - Added `getShuffledSwimwearVariants()` (Fisher-Yates shuffle) and wired `swimwearVariant` through `SunbatherConfig` / `RocketboxSunbatherOpts` so every single one of the 10 styles appears randomly across all 11 rooftop women on every load.
+
 ## v0.0.29 — 2026-12-19
 - **All Rooftop Women in Unique Swimsuits** ([src/game/rooftopLounge.ts](src/game/rooftopLounge.ts), [src/game/rocketbox.ts](src/game/rocketbox.ts), [src/game/humans.ts](src/game/humans.ts)):
   - Added `swimwearVariant` support to standing/walking NPCs (`RocketboxStandingOpts`, `StandingPersonConfig`, `createRocketboxStanding`) and 4 new floral bikini color/skin/hair presets (`7` Sunset Tangerine, `8` Mint Lagoon, `9` Rose Fuchsia, `10` Royal Sapphire).

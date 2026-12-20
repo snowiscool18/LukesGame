@@ -242,6 +242,7 @@ export interface SunbatherConfig {
   hasHat: boolean;
   sunglasses: 'aviator' | 'cateye' | 'none';
   pose: 0 | 1 | 2;
+  swimwearVariant?: SwimwearVariant;
 }
 
 export interface SunbatherHandle {
@@ -367,6 +368,7 @@ export function createRealisticSunbather(
       hasHat: cfg.hasHat,
       sunglasses: cfg.sunglasses,
       pose: cfg.pose,
+      swimwearVariant: cfg.swimwearVariant,
       phase,
       accessories: ACCESSORY_HOOKS,
     });

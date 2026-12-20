@@ -39,6 +39,7 @@ export interface RocketboxSunbatherOpts {
   hasHat: boolean;
   sunglasses: 'aviator' | 'cateye' | 'none';
   pose: 0 | 1 | 2;
+  swimwearVariant?: SwimwearVariant;
   phase?: number;
   accessories: RocketboxHeadAccessoryHooks;
 }
@@ -710,10 +711,25 @@ function attachHeadAnchor(headBone: THREE.Object3D, isFemale: boolean): THREE.Gr
 
 export type SwimwearVariant = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
+export type SwimwearPattern =
+  | 'floral'
+  | 'solid'
+  | 'stripes'
+  | 'polka_dot'
+  | 'gingham'
+  | 'leopard'
+  | 'ombre'
+  | 'palm'
+  | 'color_block'
+  | 'metallic';
+
 interface SunbatherStylePreset {
-  bikiniTargetHue: number; // degrees
+  name: string;
+  pattern: SwimwearPattern;
+  bikiniTargetHue: number; // degrees (used for floral hue-shift)
   bikiniSatMul: number;
   bikiniValMul: number;
+  solidRgb?: [number, number, number];
   skinMul: [number, number, number];
   hairMul: [number, number, number]; // [1,1,1] keeps original honey-blonde
   recolorHair: boolean;
@@ -721,7 +737,8 @@ interface SunbatherStylePreset {
 
 const SUNBATHER_PRESETS: Record<SwimwearVariant, SunbatherStylePreset> = {
   0: {
-    // Coral-red floral bikini, golden sun-kissed tan, rich chestnut brunette hair
+    name: 'Classic Hibiscus Floral',
+    pattern: 'floral',
     bikiniTargetHue: 356,
     bikiniSatMul: 1.06,
     bikiniValMul: 1.08,
@@ -730,96 +747,267 @@ const SUNBATHER_PRESETS: Record<SwimwearVariant, SunbatherStylePreset> = {
     recolorHair: true,
   },
   1: {
-    // Tropical turquoise floral bikini, warm bronze tan, espresso dark hair
-    bikiniTargetHue: 182,
-    bikiniSatMul: 1.05,
-    bikiniValMul: 1.12,
-    skinMul: [0.83, 0.72, 0.62],
+    name: 'Sleek Solid Minimalist',
+    pattern: 'solid',
+    bikiniTargetHue: 0,
+    bikiniSatMul: 0,
+    bikiniValMul: 1,
+    solidRgb: [28, 30, 35], // Matte jet-black
+    skinMul: [0.95, 0.88, 0.81],
     hairMul: [0.22, 0.17, 0.14],
     recolorHair: true,
   },
   2: {
-    // Sunset gold floral bikini, sunlit fair skin, natural honey-blonde hair
-    bikiniTargetHue: 43,
-    bikiniSatMul: 1.08,
-    bikiniValMul: 1.24,
+    name: 'Nautical Cabana Stripes',
+    pattern: 'stripes',
+    bikiniTargetHue: 220,
+    bikiniSatMul: 1,
+    bikiniValMul: 1,
     skinMul: [1, 1, 1],
     hairMul: [1, 1, 1],
     recolorHair: false,
   },
   3: {
-    // Ocean cobalt floral bikini, dark brunette (breaststroke swimmer)
-    bikiniTargetHue: 215,
-    bikiniSatMul: 1.08,
-    bikiniValMul: 1.05,
+    name: 'Retro Polka Dot',
+    pattern: 'polka_dot',
+    bikiniTargetHue: 354,
+    bikiniSatMul: 1,
+    bikiniValMul: 1,
     skinMul: [0.93, 0.85, 0.77],
     hairMul: [0.26, 0.19, 0.15],
     recolorHair: true,
   },
   4: {
-    // Emerald palm floral bikini, auburn hair (pool-ring floater)
-    bikiniTargetHue: 150,
-    bikiniSatMul: 1.06,
-    bikiniValMul: 1.08,
+    name: 'Coastal Gingham Check',
+    pattern: 'gingham',
+    bikiniTargetHue: 208,
+    bikiniSatMul: 1,
+    bikiniValMul: 1,
     skinMul: [0.98, 0.93, 0.88],
     hairMul: [0.62, 0.30, 0.18],
     recolorHair: true,
   },
   5: {
-    // Berry rose floral bikini, olive-bronze tan, dark hair (hot tub guest #3)
-    bikiniTargetHue: 328,
-    bikiniSatMul: 1.08,
-    bikiniValMul: 1.02,
+    name: 'Safari Leopard Print',
+    pattern: 'leopard',
+    bikiniTargetHue: 32,
+    bikiniSatMul: 1,
+    bikiniValMul: 1,
     skinMul: [0.86, 0.75, 0.65],
     hairMul: [0.18, 0.14, 0.12],
     recolorHair: true,
   },
   6: {
-    // Lavender orchid floral bikini, natural honey-blonde, zero seam (hot tub guest #1)
-    bikiniTargetHue: 274,
-    bikiniSatMul: 1.02,
-    bikiniValMul: 1.15,
+    name: 'Sunset Ombré',
+    pattern: 'ombre',
+    bikiniTargetHue: 24,
+    bikiniSatMul: 1,
+    bikiniValMul: 1,
     skinMul: [1, 1, 1],
     hairMul: [1, 1, 1],
     recolorHair: false,
   },
   7: {
-    // Sunset tangerine floral bikini, warm bronze tan, espresso hair (deck walker A)
-    bikiniTargetHue: 22,
-    bikiniSatMul: 1.10,
-    bikiniValMul: 1.12,
+    name: 'Tropical Palm Leaf',
+    pattern: 'palm',
+    bikiniTargetHue: 158,
+    bikiniSatMul: 1,
+    bikiniValMul: 1,
     skinMul: [0.88, 0.77, 0.67],
     hairMul: [0.20, 0.15, 0.13],
     recolorHair: true,
   },
   8: {
-    // Mint lagoon floral bikini, sunlit fair skin, natural honey-blonde hair (deck walker B)
-    bikiniTargetHue: 168,
-    bikiniSatMul: 1.02,
-    bikiniValMul: 1.16,
+    name: 'Color-Block Sporty',
+    pattern: 'color_block',
+    bikiniTargetHue: 218,
+    bikiniSatMul: 1,
+    bikiniValMul: 1,
     skinMul: [1, 1, 1],
     hairMul: [1, 1, 1],
     recolorHair: false,
   },
   9: {
-    // Rose fuchsia floral bikini, light golden tan, chestnut brunette (Sky Bar guest)
-    bikiniTargetHue: 340,
-    bikiniSatMul: 1.08,
-    bikiniValMul: 1.06,
-    skinMul: [0.95, 0.88, 0.81],
+    name: 'Shimmer Metallic Luxe',
+    pattern: 'metallic',
+    bikiniTargetHue: 38,
+    bikiniSatMul: 1,
+    bikiniValMul: 1,
+    skinMul: [0.84, 0.73, 0.63],
     hairMul: [0.38, 0.26, 0.20],
     recolorHair: true,
   },
   10: {
-    // Royal sapphire floral bikini, warm tan, rich auburn hair (Fire Pit guest)
-    bikiniTargetHue: 242,
-    bikiniSatMul: 1.08,
-    bikiniValMul: 1.04,
+    name: 'Tropical Turquoise Floral',
+    pattern: 'floral',
+    bikiniTargetHue: 182,
+    bikiniSatMul: 1.05,
+    bikiniValMul: 1.12,
     skinMul: [0.92, 0.84, 0.75],
     hairMul: [0.54, 0.25, 0.16],
     recolorHair: true,
   },
 };
+
+export const SWIMWEAR_VARIANT_COUNT = 11;
+
+export function getShuffledSwimwearVariants(): SwimwearVariant[] {
+  const arr: SwimwearVariant[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+const patternTileCache = new Map<SwimwearPattern, { data: Uint8ClampedArray; size: number }>();
+
+function getPatternTile(pattern: SwimwearPattern): { data: Uint8ClampedArray; size: number } | null {
+  if (pattern === 'floral' || pattern === 'solid' || pattern === 'ombre' || pattern === 'color_block' || pattern === 'metallic') {
+    return null;
+  }
+  const existing = patternTileCache.get(pattern);
+  if (existing) return existing;
+
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+
+  if (pattern === 'stripes') {
+    // Crisp navy & white nautical cabana stripes (16 px period)
+    ctx.fillStyle = '#f5f7fa';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#182b4d';
+    for (let y = 0; y < size; y += 16) {
+      ctx.fillRect(0, y, size, 8);
+    }
+  } else if (pattern === 'polka_dot') {
+    // Cherry-red retro polka dots (staggered crisp white dots)
+    ctx.fillStyle = '#cf2436';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#f9f9fb';
+    const step = 16;
+    for (let row = 0; row < size / step + 1; row++) {
+      const cy = row * step + step * 0.5;
+      const offsetX = row % 2 === 1 ? step * 0.5 : 0;
+      for (let col = -1; col < size / step + 2; col++) {
+        const cx = col * step + offsetX;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (pattern === 'gingham') {
+    // Coastal pastel sky-blue & white woven gingham check (16 px period)
+    ctx.fillStyle = '#f7fafd';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = 'rgba(116, 174, 224, 0.55)';
+    for (let x = 0; x < size; x += 16) {
+      ctx.fillRect(x, 0, 8, size);
+    }
+    for (let y = 0; y < size; y += 16) {
+      ctx.fillRect(0, y, size, 8);
+    }
+  } else if (pattern === 'leopard') {
+    // Warm caramel, tan, and espresso leopard rosettes (seamless tiling)
+    ctx.fillStyle = '#c89560';
+    ctx.fillRect(0, 0, size, size);
+    const spots: [number, number, number, number][] = [
+      [14, 16, 7.2, 0.4], [46, 12, 6.2, 1.9], [80, 20, 7.8, 2.7], [112, 14, 6.5, 0.8],
+      [30, 40, 7.5, 1.2], [64, 44, 6.6, 2.4], [98, 42, 7.2, 0.3], [6, 56, 5.8, 1.6],
+      [20, 74, 6.8, 2.9], [52, 70, 7.9, 0.7], [86, 76, 6.4, 1.5], [116, 68, 7.0, 2.1],
+      [36, 100, 7.4, 0.5], [70, 104, 6.7, 1.8], [104, 100, 7.6, 2.6], [10, 114, 6.2, 1.0],
+      [54, 122, 5.6, 0.2], [88, 120, 6.0, 2.2], [122, 118, 5.8, 1.3],
+    ];
+    for (const [cx, cy, r, ang] of spots) {
+      for (const ox of [-size, 0, size]) {
+        for (const oy of [-size, 0, size]) {
+          const x = cx + ox;
+          const y = cy + oy;
+          if (x < -16 || x > size + 16 || y < -16 || y > size + 16) continue;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(ang);
+          ctx.fillStyle = '#e0ab70';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, r * 0.78, r * 0.62, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#2b1a10';
+          ctx.lineWidth = r * 0.42;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.76, 0.25, 2.45);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.76, 3.05, 5.65);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+    ctx.fillStyle = '#2b1a10';
+    const specks: [number, number, number][] = [
+      [30, 22, 2.0], [64, 26, 1.8], [96, 16, 2.1], [14, 42, 1.7], [48, 54, 2.2],
+      [82, 56, 1.9], [116, 46, 1.8], [34, 80, 2.0], [72, 86, 1.7], [102, 82, 2.1],
+      [20, 98, 1.9], [52, 108, 1.8], [86, 106, 2.0], [118, 92, 1.7],
+    ];
+    for (const [sx, sy, sr] of specks) {
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (pattern === 'palm') {
+    // Deep emerald green with crisp cream monstera / palm leaf silhouettes
+    ctx.fillStyle = '#145c44';
+    ctx.fillRect(0, 0, size, size);
+    const drawLeaf = (cx: number, cy: number, s: number, ang: number) => {
+      for (const ox of [-size, 0, size]) {
+        for (const oy of [-size, 0, size]) {
+          const x = cx + ox;
+          const y = cy + oy;
+          if (x < -40 || x > size + 40 || y < -40 || y > size + 40) continue;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(ang);
+          ctx.fillStyle = '#edf2e6';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, s * 0.62, s, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Center stem & fenestration slits
+          ctx.strokeStyle = '#145c44';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(0, -s * 0.85);
+          ctx.lineTo(0, s * 0.95);
+          ctx.stroke();
+          for (const side of [-1, 1]) {
+            for (const ry of [-0.45, -0.05, 0.35]) {
+              ctx.beginPath();
+              ctx.moveTo(side * s * 0.14, ry * s);
+              ctx.lineTo(side * s * 0.72, (ry - 0.18) * s);
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+        }
+      }
+    };
+    drawLeaf(24, 24, 16, -0.45);
+    drawLeaf(88, 30, 15, 0.65);
+    drawLeaf(56, 76, 17, 0.25);
+    drawLeaf(112, 92, 15, -0.55);
+    drawLeaf(14, 102, 14, 0.85);
+  }
+
+  const out = { data: ctx.getImageData(0, 0, size, size).data, size };
+  patternTileCache.set(pattern, out);
+  return out;
+}
 
 function drawTextureToCanvas(src: THREE.Texture): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
   const img = src.image as HTMLImageElement | ImageBitmap | HTMLCanvasElement | undefined;
@@ -871,12 +1059,17 @@ function applySunbatherVariantMaps(root: THREE.Object3D, variant: SwimwearVarian
         const dc = drawTextureToCanvas(origMat.map);
         if (dc) {
           const { canvas, ctx } = dc;
-          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const W = canvas.width;
+          const H = canvas.height;
+          const imgData = ctx.getImageData(0, 0, W, H);
           const d = imgData.data;
           const [sr, sg, sb] = preset.skinMul;
           const satMul = preset.bikiniSatMul;
           const valMul = preset.bikiniValMul;
-          // Precompute unit-value, full-saturation target hue RGB once (zero per-pixel allocations!)
+          const isFloral = preset.pattern === 'floral';
+          const tile = getPatternTile(preset.pattern);
+
+          // Precompute unit-value, full-saturation target hue RGB once (for floral mode)
           const hSec = preset.bikiniTargetHue / 60;
           const f = 1 - Math.abs((hSec % 2) - 1);
           let hr0 = 0;
@@ -889,7 +1082,14 @@ function applySunbatherVariantMaps(root: THREE.Object3D, variant: SwimwearVarian
           else if (hSec < 5) { hr0 = f; hb0 = 1; }
           else { hr0 = 1; hb0 = f; }
 
-          for (let i = 0; i < d.length; i += 4) {
+          const totalPx = W * H;
+          // Mask values: 0 = skin/other, 1 = pink bikini fabric, 2 = white petal connected to bikini
+          const bikiniMask = new Uint8Array(totalPx);
+          const whiteMask = !isFloral ? new Uint8Array(totalPx) : null;
+          const queue: number[] = [];
+
+          for (let p = 0; p < totalPx; p++) {
+            const i = p * 4;
             const r = d[i];
             const g = d[i + 1];
             const b = d[i + 2];
@@ -901,7 +1101,6 @@ function applySunbatherVariantMaps(root: THREE.Object3D, variant: SwimwearVarian
             const s = maxC === 0 ? 0 : delta / maxC;
             const v = maxC / 255;
 
-            // Surgical magenta/pink bikini mask: skin ALWAYS has b <= g, magenta bikini has b > g + 6
             let isPinkBikini = false;
             if (r > g + 22 && b > g + 6 && s > 0.22 && v > 0.12 && delta > 0) {
               let h = 0;
@@ -914,15 +1113,187 @@ function applySunbatherVariantMaps(root: THREE.Object3D, variant: SwimwearVarian
             }
 
             if (isPinkBikini) {
-              const ns = s * satMul > 1 ? 1 : s * satMul;
-              const nv = v * valMul > 1 ? 1 : v * valMul;
-              const c = nv * ns;
-              const m = nv - c;
-              d[i] = Math.round((hr0 * c + m) * 255);
-              d[i + 1] = Math.round((hg0 * c + m) * 255);
-              d[i + 2] = Math.round((hb0 * c + m) * 255);
+              bikiniMask[p] = 1;
+            } else if (whiteMask && s < 0.22 && v > 0.62 && r + g + b > 440) {
+              whiteMask[p] = 1;
+            }
+          }
+
+          // Flood-fill adjacent white hibiscus petals (only for non-floral patterns) so zero old flowers remain
+          if (whiteMask) {
+            for (let y = 1; y < H - 1; y++) {
+              const row = y * W;
+              for (let x = 1; x < W - 1; x++) {
+                const p = row + x;
+                if (whiteMask[p] !== 1) continue;
+                if (
+                  bikiniMask[p - 1] === 1 ||
+                  bikiniMask[p + 1] === 1 ||
+                  bikiniMask[p - W] === 1 ||
+                  bikiniMask[p + W] === 1
+                ) {
+                  bikiniMask[p] = 2;
+                  queue.push(p);
+                }
+              }
+            }
+            let head = 0;
+            while (head < queue.length) {
+              const cur = queue[head++];
+              const cx = cur % W;
+              const cy = (cur - cx) / W;
+              if (cx > 0 && whiteMask[cur - 1] === 1 && bikiniMask[cur - 1] === 0) {
+                bikiniMask[cur - 1] = 2;
+                queue.push(cur - 1);
+              }
+              if (cx < W - 1 && whiteMask[cur + 1] === 1 && bikiniMask[cur + 1] === 0) {
+                bikiniMask[cur + 1] = 2;
+                queue.push(cur + 1);
+              }
+              if (cy > 0 && whiteMask[cur - W] === 1 && bikiniMask[cur - W] === 0) {
+                bikiniMask[cur - W] = 2;
+                queue.push(cur - W);
+              }
+              if (cy < H - 1 && whiteMask[cur + W] === 1 && bikiniMask[cur + W] === 0) {
+                bikiniMask[cur + W] = 2;
+                queue.push(cur + W);
+              }
+            }
+          }
+
+          // Connected-component bounding boxes for per-piece Sunset Ombré & Color-Block Sporty
+          let compId: Int32Array | null = null;
+          const compBounds: { minX: number; maxX: number; minY: number; maxY: number }[] = [];
+          if (preset.pattern === 'ombre' || preset.pattern === 'color_block') {
+            compId = new Int32Array(totalPx);
+            compId.fill(-1);
+            const bfs: number[] = [];
+            for (let p = 0; p < totalPx; p++) {
+              if (bikiniMask[p] === 0 || compId[p] !== -1) continue;
+              const id = compBounds.length;
+              let minX = W;
+              let maxX = 0;
+              let minY = H;
+              let maxY = 0;
+              compId[p] = id;
+              bfs.length = 0;
+              bfs.push(p);
+              let bh = 0;
+              while (bh < bfs.length) {
+                const cur = bfs[bh++];
+                const cx = cur % W;
+                const cy = (cur - cx) / W;
+                if (cx < minX) minX = cx;
+                if (cx > maxX) maxX = cx;
+                if (cy < minY) minY = cy;
+                if (cy > maxY) maxY = cy;
+                if (cx > 0 && bikiniMask[cur - 1] !== 0 && compId[cur - 1] === -1) {
+                  compId[cur - 1] = id; bfs.push(cur - 1);
+                }
+                if (cx < W - 1 && bikiniMask[cur + 1] !== 0 && compId[cur + 1] === -1) {
+                  compId[cur + 1] = id; bfs.push(cur + 1);
+                }
+                if (cy > 0 && bikiniMask[cur - W] !== 0 && compId[cur - W] === -1) {
+                  compId[cur - W] = id; bfs.push(cur - W);
+                }
+                if (cy < H - 1 && bikiniMask[cur + W] !== 0 && compId[cur + W] === -1) {
+                  compId[cur + W] = id; bfs.push(cur + W);
+                }
+              }
+              compBounds.push({ minX, maxX, minY, maxY });
+            }
+          }
+
+          for (let p = 0; p < totalPx; p++) {
+            const i = p * 4;
+            const r = d[i];
+            const g = d[i + 1];
+            const b = d[i + 2];
+            if (r + g + b < 18) continue;
+
+            const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+            const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+            const delta = maxC - minC;
+            const s = maxC === 0 ? 0 : delta / maxC;
+            const v = maxC / 255;
+
+            const m = bikiniMask[p];
+            if (m !== 0) {
+              // Preserve 3D folds/lighting shading from original fabric luminance
+              const shade = m === 2 ? Math.min(1.0, Math.max(0.72, (r * 0.299 + g * 0.587 + b * 0.114) / 235)) : Math.min(1.12, Math.max(0.32, v * 1.18));
+
+              if (isFloral) {
+                const ns = s * satMul > 1 ? 1 : s * satMul;
+                const nv = v * valMul > 1 ? 1 : v * valMul;
+                const c = nv * ns;
+                const off = nv - c;
+                d[i] = Math.round((hr0 * c + off) * 255);
+                d[i + 1] = Math.round((hg0 * c + off) * 255);
+                d[i + 2] = Math.round((hb0 * c + off) * 255);
+              } else if (preset.pattern === 'solid') {
+                const [br, bg, bb] = preset.solidRgb ?? [28, 30, 35];
+                const sVal = Math.min(1.15, Math.max(0.45, shade));
+                d[i] = Math.min(255, Math.round(br * sVal));
+                d[i + 1] = Math.min(255, Math.round(bg * sVal));
+                d[i + 2] = Math.min(255, Math.round(bb * sVal));
+              } else if (tile) {
+                const x = p % W;
+                const y = (p - x) / W;
+                const tx = x % tile.size;
+                const ty = y % tile.size;
+                const ti = (ty * tile.size + tx) * 4;
+                d[i] = Math.min(255, Math.round(tile.data[ti] * shade));
+                d[i + 1] = Math.min(255, Math.round(tile.data[ti + 1] * shade));
+                d[i + 2] = Math.min(255, Math.round(tile.data[ti + 2] * shade));
+              } else if (preset.pattern === 'ombre' && compId) {
+                const x = p % W;
+                const y = (p - x) / W;
+                const bb = compBounds[compId[p]];
+                const spanY = Math.max(1, bb.maxY - bb.minY);
+                const t = (y - bb.minY) / spanY;
+                // Coral-pink (#f26a7e) -> Peach (#f79d65) -> Golden yellow (#f7d458)
+                let or: number;
+                let og: number;
+                let ob: number;
+                if (t < 0.5) {
+                  const u = t * 2;
+                  or = 242 + (247 - 242) * u;
+                  og = 106 + (157 - 106) * u;
+                  ob = 126 + (101 - 126) * u;
+                } else {
+                  const u = (t - 0.5) * 2;
+                  or = 247;
+                  og = 157 + (212 - 157) * u;
+                  ob = 101 + (88 - 101) * u;
+                }
+                d[i] = Math.min(255, Math.round(or * shade));
+                d[i + 1] = Math.min(255, Math.round(og * shade));
+                d[i + 2] = Math.min(255, Math.round(ob * shade));
+              } else if (preset.pattern === 'color_block' && compId) {
+                const x = p % W;
+                const bb = compBounds[compId[p]];
+                const spanX = Math.max(1, bb.maxX - bb.minX);
+                const nx = (x - bb.minX) / spanX;
+                const isSidePanel = spanX > 24 && (nx < 0.24 || nx > 0.76);
+                const cr = isSidePanel ? 244 : 29;
+                const cg = isSidePanel ? 247 : 86;
+                const cb = isSidePanel ? 251 : 184;
+                d[i] = Math.min(255, Math.round(cr * shade));
+                d[i + 1] = Math.min(255, Math.round(cg * shade));
+                d[i + 2] = Math.min(255, Math.round(cb * shade));
+              } else if (preset.pattern === 'metallic') {
+                // Glossy champagne-gold satin shimmer modulated by fabric folds
+                const lum = Math.min(1, Math.max(0.15, (r * 0.299 + g * 0.587 + b * 0.114) / 205));
+                const spec = Math.pow(lum, 2.2) * 0.65;
+                const baseR = 204 * lum + 255 * spec;
+                const baseG = 176 * lum + 244 * spec;
+                const baseB = 132 * lum + 214 * spec;
+                d[i] = Math.min(255, Math.round(baseR));
+                d[i + 1] = Math.min(255, Math.round(baseG));
+                d[i + 2] = Math.min(255, Math.round(baseB));
+              }
             } else if (!(s < 0.16 && v > 0.72)) {
-              // Recolor skin while leaving crisp white hibiscus petals pure white
+              // Recolor skin while leaving crisp white hibiscus petals pure white (in floral mode)
               const nr = (r * sr + 0.5) | 0;
               const ng = (g * sg + 0.5) | 0;
               const nb = (b * sb + 0.5) | 0;
@@ -2097,7 +2468,7 @@ export function createRocketboxSunbather(opts: RocketboxSunbatherOpts): Rocketbo
       if (!tpl) return;
 
       const clone = SkeletonUtils.clone(tpl.scene);
-      applySunbatherVariantMaps(clone, opts.pose);
+      applySunbatherVariantMaps(clone, opts.swimwearVariant ?? opts.pose);
 
       const bones = new Map<string, THREE.Object3D>();
       clone.traverse((o) => {
