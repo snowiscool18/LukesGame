@@ -829,12 +829,19 @@ export function buildLuxuryRooftopLounge(
     g.add(guest);
   }
 
-  // 10C. 5 Strolling Poolside Deck Guests (verified collision-free waypoint loops)
+  // 10C. 5 Strolling Poolside Deck Guests (smooth curved steering & organic pauses, collision-checked)
   interface DeckWalker {
     group: THREE.Group;
     waypoints: THREE.Vector2[];
     targetIdx: number;
+    dir: 1 | -1;
     speed: number;
+    phase: number;
+    laneOffset: number;
+    swayAmp: number;
+    swayFreq: number;
+    pauseTimer: number;
+    walkCooldown: number;
     setAction?: (a: string) => void;
     setWalkSpeed?: (mps: number) => void;
   }
@@ -906,7 +913,14 @@ export function buildLuxuryRooftopLounge(
       group: person.group,
       waypoints: w.route,
       targetIdx: nextIdx,
+      dir: Math.random() < 0.5 ? 1 : -1,
       speed: w.speed,
+      phase: Math.random() * Math.PI * 2,
+      laneOffset: (Math.random() - 0.5) * 0.34,
+      swayAmp: 0.14 + Math.random() * 0.18,
+      swayFreq: 0.45 + Math.random() * 0.35,
+      pauseTimer: 0,
+      walkCooldown: 7 + Math.random() * 14,
       setAction: person.setAction,
       setWalkSpeed: person.setWalkSpeed,
     });
@@ -1084,20 +1098,83 @@ export function buildLuxuryRooftopLounge(
       );
       ringFloater.rotation.y = 0.45 + Math.sin(elapsed * 0.16) * 0.38;
 
-      // 5 Strolling Poolside Deck Guests along obstacle-free loops
+      // 5 Strolling Poolside Deck Guests (smooth curved steering, gentle sway & occasional pauses)
+      const deckPauseClips = ['idle_look_around', 'idle_breathe', 'phone_text'];
+      const isDeckPointClear = (px: number, pz: number): boolean => {
+        // Keep safely clear of rooftop elevator shaft & stairwell footprint
+        if (px > 6.2 && px < 12.0 && pz > 8.0 && pz < 15.0) return false;
+        const pad = 0.24;
+        for (let ci = 0; ci < colliders.length; ci++) {
+          const c = colliders[ci];
+          if (c.maxY <= y0 + 0.15) continue;
+          if (px >= c.minX - pad && px <= c.maxX + pad && pz >= c.minZ - pad && pz <= c.maxZ + pad) {
+            return false;
+          }
+        }
+        return true;
+      };
+
       for (let i = 0; i < deckWalkers.length; i++) {
         const w = deckWalkers[i];
+
+        if (w.pauseTimer > 0) {
+          w.pauseTimer -= dt;
+          if (w.pauseTimer <= 0) {
+            w.setAction?.('stroll');
+            w.setWalkSpeed?.(w.speed);
+            w.walkCooldown = 8 + Math.random() * 16;
+          }
+          continue;
+        }
+
+        w.walkCooldown -= dt;
+        if (w.walkCooldown <= 0 && Math.random() < 0.06 * dt * 60) {
+          w.pauseTimer = 1.4 + Math.random() * 2.8;
+          w.setAction?.(deckPauseClips[Math.floor(Math.random() * deckPauseClips.length)]);
+          continue;
+        }
+
         const tgt = w.waypoints[w.targetIdx];
-        const dx = tgt.x - w.group.position.x;
-        const dz = tgt.y - w.group.position.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist < 0.35) {
-          w.targetIdx = (w.targetIdx + 1) % w.waypoints.length;
+        const rawDx = tgt.x - w.group.position.x;
+        const rawDz = tgt.y - w.group.position.z;
+        const rawDist = Math.hypot(rawDx, rawDz);
+        if (rawDist < 0.55) {
+          const len = w.waypoints.length;
+          w.targetIdx = (w.targetIdx + w.dir + len) % len;
+          w.laneOffset = (Math.random() - 0.5) * 0.34;
         } else {
-          const step = Math.min(dist, w.speed * dt);
-          w.group.position.x += (dx / dist) * step;
-          w.group.position.z += (dz / dist) * step;
-          w.group.rotation.y = Math.atan2(dx, dz);
+          const nx = rawDx / rawDist;
+          const nz = rawDz / rawDist;
+          const weave =
+            Math.sin(elapsed * w.swayFreq + w.phase) * w.swayAmp +
+            Math.sin(elapsed * w.swayFreq * 1.67 + w.phase * 1.9) * (w.swayAmp * 0.4);
+          const fade = Math.min(1, rawDist / 1.8);
+          const lat = Math.max(-0.32, Math.min(0.32, w.laneOffset + weave)) * fade;
+          const steerX = rawDx - nz * lat;
+          const steerZ = rawDz + nx * lat;
+          const desiredYaw = Math.atan2(steerX, steerZ);
+          let yawDiff = desiredYaw - w.group.rotation.y;
+          while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+          while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+          const turnRate = 3.8;
+          w.group.rotation.y += Math.max(-turnRate * dt, Math.min(turnRate * dt, yawDiff));
+
+          const paceMul = 0.88 + Math.sin(elapsed * 0.48 + w.phase) * 0.12;
+          const step = Math.min(rawDist, w.speed * paceMul * dt);
+          const candX = w.group.position.x + Math.sin(w.group.rotation.y) * step;
+          const candZ = w.group.position.z + Math.cos(w.group.rotation.y) * step;
+          if (isDeckPointClear(candX, candZ)) {
+            w.group.position.x = candX;
+            w.group.position.z = candZ;
+          } else {
+            // Safe fallback directly toward the verified obstacle-free waypoint
+            const fbX = w.group.position.x + nx * step;
+            const fbZ = w.group.position.z + nz * step;
+            if (isDeckPointClear(fbX, fbZ)) {
+              w.group.position.x = fbX;
+              w.group.position.z = fbZ;
+            }
+          }
         }
       }
 

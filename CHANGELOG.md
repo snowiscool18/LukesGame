@@ -2,6 +2,12 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.33 — 2026-12-19
+- **Organic Human Walking & Freeform Wandering** ([src/game/city.ts](src/game/city.ts), [src/game/rooftopLounge.ts](src/game/rooftopLounge.ts)):
+  - **City Pedestrians (`city.ts`)**: Replaced single-file straight-line grid walking with per-person randomized lane offsets (`±0.85 m`), reverse directions, gentle dual-sine lateral sway, smooth shortest-arc corner turning, subtle pace variation, and occasional realistic pauses (`idle_look_around`, `phone_text`, `idle_breathe`).
+  - **Freeform Park & Harborfront Roaming**: Central Park and Harborfront Promenade pedestrians now pick diagonal random destinations inside open bounds and curve smoothly around the central fountain instead of tracing a square.
+  - **Rooftop Deck Walkers (`rooftopLounge.ts`)**: Added smooth curved turning, gentle collision-checked lateral sway, varied pace, randomized loop directions, and occasional poolside pauses while staying safely clear of loungers, the pool rim, elevator shaft, and stairwell.
+
 ## v0.0.32 — 2026-12-19
 - **Reverted Swimsuit Cut Reshaping** ([src/game/rocketbox.ts](src/game/rocketbox.ts)):
   - Reverted `v0.0.31`'s UV bikini-bottom cut reshaping (`classic`, `high_cut`, `cheeky`, `tie_side`) back to the exact `v0.0.30` uniform cut while keeping all 10 distinct randomized swimsuit patterns (+ bonus turquoise floral #11).

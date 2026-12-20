@@ -45,8 +45,18 @@ interface Pedestrian {
   rightArm: THREE.Object3D;
   waypoints: THREE.Vector2[];
   targetIdx: number;
+  dir: 1 | -1;
   speed: number;
+  walkClip: string;
   phase: number;
+  laneOffset: number;
+  swayAmp: number;
+  swayFreq: number;
+  pauseTimer: number;
+  walkCooldown: number;
+  isFreeWander: boolean;
+  wanderBounds?: { minX: number; maxX: number; minZ: number; maxZ: number; avoidX?: number; avoidZ?: number; avoidR?: number };
+  wanderTarget: THREE.Vector2;
   setAction?: (action: string) => void;
   setWalkSpeed?: (mps: number) => void;
 }
@@ -1597,12 +1607,41 @@ export class CityBuilder {
       'Business_Male_04',
     ];
 
+    const pickWanderPoint = (bounds: { minX: number; maxX: number; minZ: number; maxZ: number; avoidX?: number; avoidZ?: number; avoidR?: number }): THREE.Vector2 => {
+      for (let attempt = 0; attempt < 16; attempt++) {
+        const rx = bounds.minX + Math.random() * (bounds.maxX - bounds.minX);
+        const rz = bounds.minZ + Math.random() * (bounds.maxZ - bounds.minZ);
+        if (bounds.avoidX !== undefined && bounds.avoidZ !== undefined && bounds.avoidR !== undefined) {
+          if (Math.hypot(rx - bounds.avoidX, rz - bounds.avoidZ) < bounds.avoidR) continue;
+        }
+        return new THREE.Vector2(rx, rz);
+      }
+      return new THREE.Vector2((bounds.minX + bounds.maxX) * 0.5, bounds.minZ + 2);
+    };
+
+    const parkWanderBounds = {
+      minX: -19,
+      maxX: 19,
+      minZ: 34,
+      maxZ: 74,
+      avoidX: 0,
+      avoidZ: 55,
+      avoidR: 5.8,
+    };
+    const harborWanderBounds = {
+      minX: -72,
+      maxX: 72,
+      minZ: 159.5,
+      maxZ: 165.5,
+    };
+
     for (let i = 0; i < 28; i++) {
-      const route = routes[i % routes.length];
+      const routeIdx = i % routes.length;
+      const route = routes[routeIdx];
       const avatarId = PEDESTRIAN_AVATARS[i % PEDESTRIAN_AVATARS.length];
       const isFemale = avatarId.includes('Female');
       const walkClip = i % 3 === 0 ? 'stroll' : 'walk';
-      const speed = 1.25 + (i % 4) * 0.16;
+      const speed = 1.08 + Math.random() * 0.58;
       const person = createRealisticStandingPerson({
         gender: isFemale ? 'female' : 'male',
         skinHex: skinTones[i % skinTones.length],
@@ -1627,11 +1666,39 @@ export class CityBuilder {
       person.setWalkSpeed?.(speed);
       person.setAction?.(walkClip);
 
-      const startIdx = i % route.length;
-      const nextIdx = (startIdx + 1) % route.length;
-      const frac = ((i * 0.37) % 1);
-      const startPt = route[startIdx].clone().lerp(route[nextIdx], frac);
+      // Central Park routes (indices 2, 3) and Harborfront Promenade (6) wander freely & diagonally!
+      const isPark = routeIdx === 2 || routeIdx === 3;
+      const isHarbor = routeIdx === 6;
+      const isFreeWander = isPark || isHarbor;
+      const wanderBounds = isPark ? parkWanderBounds : isHarbor ? harborWanderBounds : undefined;
+
+      const dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
+      const startIdx = Math.floor(Math.random() * route.length);
+      const nextIdx = (startIdx + dir + route.length) % route.length;
+      const frac = Math.random();
+      const laneOffset = (Math.random() - 0.5) * 1.7;
+      const swayAmp = 0.28 + Math.random() * 0.42;
+      const swayFreq = 0.32 + Math.random() * 0.34;
+
+      let startPt: THREE.Vector2;
+      let wanderTarget: THREE.Vector2;
+      if (isFreeWander && wanderBounds) {
+        startPt = pickWanderPoint(wanderBounds);
+        wanderTarget = pickWanderPoint(wanderBounds);
+      } else {
+        startPt = route[startIdx].clone().lerp(route[nextIdx], frac);
+        const segX = route[nextIdx].x - route[startIdx].x;
+        const segZ = route[nextIdx].y - route[startIdx].y;
+        const segLen = Math.hypot(segX, segZ) || 1;
+        startPt.x += (-segZ / segLen) * laneOffset;
+        startPt.y += (segX / segLen) * laneOffset;
+        wanderTarget = route[nextIdx].clone();
+      }
       person.group.position.set(startPt.x, 0.04, startPt.y);
+      person.group.rotation.y = Math.atan2(
+        wanderTarget.x - startPt.x,
+        wanderTarget.y - startPt.y
+      );
 
       this.group.add(person.group);
       this.pedestrians.push({
@@ -1642,8 +1709,18 @@ export class CityBuilder {
         rightArm: person.rightArm,
         waypoints: route,
         targetIdx: nextIdx,
+        dir,
         speed,
-        phase: i * 1.1,
+        walkClip,
+        phase: Math.random() * Math.PI * 2,
+        laneOffset,
+        swayAmp,
+        swayFreq,
+        pauseTimer: 0,
+        walkCooldown: 6 + Math.random() * 14,
+        isFreeWander,
+        wanderBounds,
+        wanderTarget,
         setAction: person.setAction,
         setWalkSpeed: person.setWalkSpeed,
       });
@@ -2296,24 +2373,111 @@ export class CityBuilder {
       }
     }
 
-    // 6. Strolling Citizens / Pedestrians
+    // 6. Strolling Citizens / Pedestrians (organic wandering, curved weave, smooth turns & pauses)
+    const pauseClips = ['idle_look_around', 'phone_text', 'idle_breathe'];
     for (let i = 0; i < this.pedestrians.length; i++) {
       const p = this.pedestrians[i];
-      const target = p.waypoints[p.targetIdx];
-      const dx = target.x - p.group.position.x;
-      const dz = target.y - p.group.position.z;
-      const dist = Math.hypot(dx, dz);
 
-      if (dist < 0.8) {
-        p.targetIdx = (p.targetIdx + 1) % p.waypoints.length;
-      } else {
-        const step = p.speed * dt;
-        p.group.position.x += (dx / dist) * step;
-        p.group.position.z += (dz / dist) * step;
-        p.group.rotation.y = Math.atan2(dx, dz);
+      // Occasional natural pause to look around or check phone
+      if (p.pauseTimer > 0) {
+        p.pauseTimer -= dt;
+        if (p.pauseTimer <= 0) {
+          p.setAction?.(p.walkClip);
+          p.setWalkSpeed?.(p.speed);
+          p.walkCooldown = 8 + Math.random() * 18;
+        }
+        continue;
       }
 
-      const swing = Math.sin(elapsed * 5.2 + p.phase) * 0.45;
+      p.walkCooldown -= dt;
+      if (p.walkCooldown <= 0 && Math.random() < 0.08 * dt * 60) {
+        p.pauseTimer = 1.6 + Math.random() * 3.2;
+        p.setAction?.(pauseClips[Math.floor(Math.random() * pauseClips.length)]);
+        continue;
+      }
+
+      const target = p.isFreeWander ? p.wanderTarget : p.waypoints[p.targetIdx];
+      let tx = target.x;
+      let tz = target.y;
+
+      const rawDx = tx - p.group.position.x;
+      const rawDz = tz - p.group.position.z;
+      const rawDist = Math.hypot(rawDx, rawDz);
+
+      if (rawDist < 1.35) {
+        if (p.isFreeWander && p.wanderBounds) {
+          const b = p.wanderBounds;
+          for (let attempt = 0; attempt < 12; attempt++) {
+            const rx = b.minX + Math.random() * (b.maxX - b.minX);
+            const rz = b.minZ + Math.random() * (b.maxZ - b.minZ);
+            if (b.avoidX !== undefined && b.avoidZ !== undefined && b.avoidR !== undefined) {
+              if (Math.hypot(rx - b.avoidX, rz - b.avoidZ) < b.avoidR) continue;
+            }
+            p.wanderTarget.set(rx, rz);
+            break;
+          }
+        } else {
+          const len = p.waypoints.length;
+          p.targetIdx = (p.targetIdx + p.dir + len) % len;
+          // Slightly shift lane offset at each waypoint so nobody retraces the exact same line
+          p.laneOffset = (Math.random() - 0.5) * 1.7;
+        }
+      }
+
+      // Apply persistent lane offset + gentle organic dual-sine sway perpendicular to travel
+      const baseLen = rawDist || 1;
+      const nx = rawDx / baseLen;
+      const nz = rawDz / baseLen;
+      const perpX = -nz;
+      const perpZ = nx;
+      const weave =
+        Math.sin(elapsed * p.swayFreq + p.phase) * p.swayAmp +
+        Math.sin(elapsed * p.swayFreq * 1.73 + p.phase * 2.1) * (p.swayAmp * 0.45);
+      const offsetAmount = Math.max(-1.35, Math.min(1.35, p.laneOffset + weave));
+      const fade = Math.min(1, rawDist / 3.5);
+      tx += perpX * offsetAmount * fade;
+      tz += perpZ * offsetAmount * fade;
+
+      let steerX = tx - p.group.position.x;
+      let steerZ = tz - p.group.position.z;
+
+      // Soft repulsion from Central Park fountain so free-wanderers curve smoothly around it
+      if (p.wanderBounds && p.wanderBounds.avoidX !== undefined && p.wanderBounds.avoidZ !== undefined && p.wanderBounds.avoidR !== undefined) {
+        const fx = p.group.position.x - p.wanderBounds.avoidX;
+        const fz = p.group.position.z - p.wanderBounds.avoidZ;
+        const fDist = Math.hypot(fx, fz);
+        const keepOut = p.wanderBounds.avoidR + 1.4;
+        if (fDist > 0.01 && fDist < keepOut) {
+          const push = ((keepOut - fDist) / keepOut) * 4.5;
+          steerX += (fx / fDist) * push;
+          steerZ += (fz / fDist) * push;
+        }
+      }
+
+      const steerDist = Math.hypot(steerX, steerZ) || 1;
+      const desiredYaw = Math.atan2(steerX, steerZ);
+      let yawDiff = desiredYaw - p.group.rotation.y;
+      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+      const turnRate = 3.2;
+      p.group.rotation.y += Math.max(-turnRate * dt, Math.min(turnRate * dt, yawDiff));
+
+      // Gentle human pace variation
+      const paceMul = 0.88 + Math.sin(elapsed * 0.42 + p.phase) * 0.14;
+      const step = p.speed * paceMul * dt;
+      p.group.position.x += Math.sin(p.group.rotation.y) * step;
+      p.group.position.z += Math.cos(p.group.rotation.y) * step;
+
+      // Keep inside safe bounds for free-wanderers
+      if (p.isFreeWander && p.wanderBounds) {
+        const b = p.wanderBounds;
+        p.group.position.x = Math.max(b.minX, Math.min(b.maxX, p.group.position.x));
+        p.group.position.z = Math.max(b.minZ, Math.min(b.maxZ, p.group.position.z));
+      } else if (steerDist < 0.1) {
+        p.group.position.x += (steerX / steerDist) * step * 0.2;
+      }
+
+      const swing = Math.sin(elapsed * 5.2 * paceMul + p.phase) * 0.45;
       p.leftLeg.rotation.x = swing;
       p.rightLeg.rotation.x = -swing;
       p.leftArm.rotation.x = -swing * 0.7;
