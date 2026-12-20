@@ -2,6 +2,11 @@
 
 All notable changes to **The Grand Meridian** are tracked in this file.
 
+## v0.0.31 — 2026-12-19
+- **4 Varied Swimsuit Cuts (`classic`, `high_cut`, `cheeky`, `tie_side`)** ([src/game/rocketbox.ts](src/game/rocketbox.ts)):
+  - Added procedural UV bikini-bottom cut reshaping mapped to `Sports_Female_01`'s exact `f021_body` leg islands (`v ∈ [0.57, 0.68]`): **Classic Resort** (`0`, `4`), **High-Cut '90s** (`2`, `6`, `8`), **Cheeky / Brazilian Cut** (`1`, `5`, `7`, `10`), and **Thin Tie-Side** (`3`, `9`).
+  - Added horizontal patch-averaged skin tone interpolation, contact seam shading, and anti-aliased border halo cleanup so reshaped edges blend smoothly onto the body texture.
+
 ## v0.0.30 — 2026-12-19
 - **10 Distinct Swimsuit Styles Randomly Mixed on the Rooftop** ([src/game/rocketbox.ts](src/game/rocketbox.ts), [src/game/humans.ts](src/game/humans.ts), [src/game/rooftopLounge.ts](src/game/rooftopLounge.ts)):
   - Added procedural swimwear texture generation (`getPatternTile`, connected-component white hibiscus petal flood-fill removal, and per-piece UV bounding-box shading) supporting all 10 requested swimsuit styles: **Classic Hibiscus Floral**, **Sleek Solid Minimalist** (matte jet-black), **Nautical Cabana Stripes**, **Retro Polka Dot**, **Coastal Gingham Check**, **Safari Leopard Print**, **Sunset Ombré**, **Tropical Palm Leaf**, **Color-Block Sporty**, and **Shimmer Metallic Luxe**, plus a bonus **Tropical Turquoise Floral** (#11).
